@@ -1,0 +1,258 @@
+import raw from './meshes.json';
+import { groundFrag, groundVert, jellyFrag, jellyVert } from './shaders';
+
+export type Look = { owner: 0 | 1; kind: 'kitten' | 'cat' };
+export type Body = Look & {
+  id: string;
+  x: number; y: number; z: number; vx: number; vy: number; vz: number;
+  tx: number; tz: number; // where the spring pulls it
+  bx: number; bz: number; bvx: number; bvz: number; // bend
+  sy: number; vsy: number; // stretch
+  jig: number; scale: number; vs: number; goal: number; yaw: number; seed: number;
+  mode: 'rest' | 'held' | 'drop' | 'fall' | 'leave' | 'win';
+  age: number; blink: number; dead: boolean;
+};
+type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; owner: 0 | 1 };
+export type Camera = { elevation: number; fov: number; halfWidth: number; targetY: number; targetZ: number };
+export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
+export const BOARD_CAMERA: Camera = { elevation: 1.13, fov: 0.3, halfWidth: 3.44, targetY: 0.12, targetZ: -0.06 };
+
+const SIZE = { kitten: 1.2, cat: 1.12 } as const;
+type V3 = [number, number, number];
+type Mesh = { vao: WebGLVertexArrayObject; n: number };
+type Prog = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
+
+const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+let decoded: Record<string, { v: Uint8Array; i: Uint8Array }> | null = null;
+const meshes = () => (decoded ??= Object.fromEntries(Object.entries(raw).map(([k, m]) => [k, { v: bytes(m.v), i: bytes(m.i) }])));
+const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
+
+/** Soft-body cats on a tray. Owns physics and drawing; knows nothing about rules or React. */
+export class JellyScene {
+  bodies = new Map<string, Body>();
+  drops: Drop[] = [];
+  marks: { x: number; z: number; owner: 0 | 1; amp?: number }[] = [];
+  onLand?: (b: Body) => void;
+  private wave = { x: 0, z: 0, t: 9, amp: 0 };
+  private time = 0;
+  private gl: GL; private ground: Prog; private jelly: Prog; private quad: WebGLVertexArrayObject; private mesh: Record<string, Mesh> = {};
+  private eye: V3 = [0, 1, 1]; private right: V3 = [1, 0, 0]; private up: V3 = [0, 1, 0]; private fwd: V3 = [0, 0, -1];
+  private tan: [number, number] = [1, 1]; private vp = new Float32Array(16);
+  private bg: V3; private w = 0; private h = 0;
+
+  constructor(gl: GL, private opts: { bg: string; grid: boolean; camera?: Camera; cutout?: boolean }) {
+    this.gl = gl;
+    this.bg = linear(opts.bg);
+    this.ground = this.program(groundVert, groundFrag);
+    this.jelly = this.program(jellyVert, jellyFrag);
+    this.quad = gl.createVertexArray()!;
+    gl.bindVertexArray(this.quad);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    for (const [name, m] of Object.entries(meshes())) {
+      const vao = gl.createVertexArray()!;
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.SHORT, true, 16, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.SHORT, true, 16, 8);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW);
+      this.mesh[name] = { vao, n: m.i.length / 2 };
+    }
+    gl.bindVertexArray(null);
+    this.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+  }
+
+  private program(vs: string, fs: string): Prog {
+    const gl = this.gl;
+    const p = gl.createProgram()!;
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src.trim());
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`Shader: ${gl.getShaderInfoLog(s)}`);
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Program: ${gl.getProgramInfoLog(p)}`);
+    const cache = new Map<string, WebGLUniformLocation | null>();
+    return { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)!; } };
+  }
+
+  /** Pull the camera back until `halfWidth` fits at the near edge, whatever the aspect ratio. */
+  resize(w: number, h: number) {
+    if (!w || !h) return;
+    this.w = w; this.h = h;
+    const c = this.opts.camera ?? BOARD_CAMERA;
+    const ty = Math.tan(c.fov / 2), tx = (ty * w) / h;
+    const se = Math.sin(c.elevation), ce = Math.cos(c.elevation);
+    const near = this.opts.grid ? 3.36 : 0;
+    const dist = Math.max(c.halfWidth / tx + near * ce, this.opts.grid ? (3.95 * se) / ty : 0);
+    this.eye = [0, c.targetY + se * dist, c.targetZ + ce * dist];
+    this.fwd = [0, -se, -ce]; this.right = [1, 0, 0]; this.up = [0, ce, -se];
+    this.tan = [tx, ty];
+    const n = 1, f = 80, [ex, ey, ez] = this.eye;
+    const view = [
+      this.right[0], this.up[0], -this.fwd[0], 0, this.right[1], this.up[1], -this.fwd[1], 0, this.right[2], this.up[2], -this.fwd[2], 0,
+      -(this.right[0] * ex + this.right[1] * ey + this.right[2] * ez), -(this.up[0] * ex + this.up[1] * ey + this.up[2] * ez), this.fwd[0] * ex + this.fwd[1] * ey + this.fwd[2] * ez, 1];
+    const proj = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += proj[k * 4 + j] * view[i * 4 + k]; this.vp[i * 4 + j] = s; }
+  }
+
+  /** Where a touch (0..1 across the view) lands on the tray surface. */
+  pick(u: number, v: number): { x: number; z: number } {
+    const a = (u * 2 - 1) * this.tan[0], b = (1 - v * 2) * this.tan[1];
+    const d = [0, 1, 2].map((i) => this.fwd[i] + this.right[i] * a + this.up[i] * b);
+    const t = -this.eye[1] / Math.min(d[1], -1e-4);
+    return { x: this.eye[0] + d[0] * t, z: this.eye[2] + d[2] * t };
+  }
+
+  /** Inverse of pick: where a point on the tray appears, 0..1 across the view. */
+  project(x: number, z: number): { u: number; v: number } {
+    const m = this.vp, w = m[3] * x + m[11] * z + m[15];
+    return { u: ((m[0] * x + m[8] * z + m[12]) / w + 1) / 2, v: (1 - (m[1] * x + m[9] * z + m[13]) / w) / 2 };
+  }
+
+  add(id: string, look: Look, x: number, z: number, init: Partial<Body> = {}): Body {
+    const b: Body = {
+      id, ...look, x, y: 0, z, vx: 0, vy: 0, vz: 0, tx: x, tz: z, bx: 0, bz: 0, bvx: 0, bvz: 0, sy: 1, vsy: 0, jig: 0,
+      scale: 1, vs: 0, goal: 1, yaw: 0, seed: Math.random() * 40, mode: 'rest', age: 0, blink: 1 + Math.random() * 4, dead: false, ...init,
+    };
+    this.bodies.set(id, b);
+    return b;
+  }
+  splashAt(x: number, z: number, amp: number) { this.wave = { x, z, t: 0, amp }; }
+  spray(b: Body, n: number, power: number) {
+    for (let i = 0; i < n && this.drops.length < 48; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, s = power * (0.6 + Math.random() * 0.7), r = b.kind === 'cat' ? 0.36 : 0.3;
+      this.drops.push({ x: b.x + Math.cos(a) * r, y: 0.08, z: b.z + Math.sin(a) * r, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 2.2 + Math.random() * 1.8, r: 0.05 + Math.random() * 0.05, owner: b.owner });
+    }
+  }
+  poke(b: Body, dx = 0, dz = 0) { b.vsy -= 5; b.jig = Math.min(1.4, b.jig + 0.9); b.bvx += dx * 9; b.bvz += dz * 9; b.blink = 0.0; }
+
+  step(dtReal: number) {
+    const total = Math.min(dtReal, 1 / 20), n = Math.max(1, Math.ceil(total / (1 / 120)));
+    for (let i = 0; i < n; i++) this.sub(total / n);
+  }
+  private sub(dt: number) {
+    this.time += dt; this.wave.t += dt;
+    for (const b of this.bodies.values()) {
+      b.age += dt;
+      let ax = 0, az = 0;
+      if (b.mode === 'fall') {
+        b.vy -= 15 * dt; b.y += b.vy * dt;
+        if (b.y < -0.6 && b.goal > 0) { b.y = -0.6; b.vy = 0; b.vx *= 0.2; b.vz *= 0.2; b.vsy = -9; b.jig = 1; b.goal = 0; }
+        else if (b.goal === 0) { b.y = -0.6; b.vy = 0; }
+        if (b.goal === 0 && b.scale < 0.05) b.dead = true;
+      } else {
+        const k = b.mode === 'held' ? 260 : 150, c = b.mode === 'held' ? 24 : 15;
+        ax = k * (b.tx - b.x) - c * b.vx; az = k * (b.tz - b.z) - c * b.vz;
+        b.vx += ax * dt; b.vz += az * dt;
+        if (b.mode === 'held') { const ay = 200 * (0.5 + 0.035 * Math.sin(this.time * 5) - b.y) - 20 * b.vy; b.vy += ay * dt; b.y += b.vy * dt; }
+        else if (b.y > 0 || b.vy > 0) {
+          b.vy -= (b.mode === 'leave' ? 10 : 30) * dt; b.y += b.vy * dt;
+          if (b.y <= 0) {
+            const hit = -b.vy; b.y = 0; b.vy = 0;
+            b.vsy -= Math.min(11, hit * 1.9); b.jig = Math.min(1.5, b.jig + hit * 0.2);
+            if (b.mode === 'drop') { b.mode = 'rest'; this.splashAt(b.x, b.z, b.kind === 'cat' ? 1 : 0.7); this.spray(b, b.kind === 'cat' ? 12 : 8, b.kind === 'cat' ? 2.6 : 2); this.onLand?.(b); }
+          }
+        }
+        if (b.mode === 'leave' && b.age > 0.12) { b.goal = 0; if (b.scale < 0.05) b.dead = true; }
+        if (b.mode === 'win' && b.y === 0 && b.age > 0.95) { b.age = 0; b.vy = 4.4; b.vsy = 5; }
+      }
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      // The top lags behind the base: that lag is the jelly.
+      b.bvx += (-150 * b.bx - 6.2 * b.bvx - ax * 0.42) * dt; b.bvz += (-150 * b.bz - 6.2 * b.bvz - az * 0.42) * dt;
+      b.bx = clamp(b.bx + b.bvx * dt, -0.75, 0.75); b.bz = clamp(b.bz + b.bvz * dt, -0.75, 0.75);
+      const airy = b.y > 0.02 ? 1 + clamp(Math.abs(b.vy) * 0.035, 0, 0.22) : 1;
+      b.vsy += (240 * (airy - b.sy) - 7.5 * b.vsy) * dt; b.sy = clamp(b.sy + b.vsy * dt, 0.5, 1.5);
+      const ks = b.goal === 0 ? 0 : 1;
+      if (ks) { b.vs += (260 * (b.goal - b.scale) - 13 * b.vs) * dt; b.scale += b.vs * dt; } else b.scale = Math.max(0, b.scale - dt * 4.2);
+      b.jig *= Math.exp(-3.4 * dt);
+      b.blink -= dt; if (b.blink < -0.14) b.blink = 2 + Math.random() * 5;
+      if (b.dead) this.bodies.delete(b.id);
+    }
+    this.drops = this.drops.filter((d) => {
+      d.vy -= 16 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (d.y < d.r * 0.4) { d.y = d.r * 0.4; d.vy *= -0.25; d.vx *= 0.8; d.vz *= 0.8; d.r -= dt * 0.35; }
+      return d.r > 0.012;
+    });
+  }
+
+  render() {
+    const gl = this.gl;
+    gl.viewport(0, 0, this.w, this.h);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const list = [...this.bodies.values()];
+    const blobs = new Float32Array(24 * 4); let nb = 0;
+    for (const b of list) {
+      if (nb >= 24 || b.y < -0.1 || b.scale < 0.05) continue;
+      const k = 1 / (1 + b.y * 2.2);
+      blobs.set([b.x, b.z, (b.kind === 'cat' ? 0.42 : 0.34) * SIZE[b.kind] * b.scale * (1 + b.y * 0.35) * (2 - b.sy), (b.owner === 0 ? 1 : -1) * k], nb++ * 4);
+    }
+    const marks = new Float32Array(8 * 4); const nm = Math.min(8, this.marks.length);
+    this.marks.slice(0, 8).forEach((m, i) => marks.set([m.x, m.z, m.amp ?? 1, m.owner === 0 ? 1 : -1], i * 4));
+    const w = this.wave, wave = [w.x, w.z, 0.3 + w.t * 4.2, w.amp * Math.max(0, 1 - w.t / 0.55)] as const;
+
+    for (const q of [this.ground, this.jelly]) {
+      gl.useProgram(q.p);
+      gl.uniformMatrix4fv(q.u('uViewProj'), false, this.vp);
+      gl.uniform3f(q.u('uEye'), ...this.eye);
+      gl.uniform3f(q.u('uBg'), ...this.bg);
+      gl.uniform1f(q.u('uGrid'), this.opts.grid ? 1 : 0);
+      gl.uniform4fv(q.u('uBlobs'), blobs);
+      gl.uniform1i(q.u('uBlobCount'), nb);
+      gl.uniform4fv(q.u('uMarks'), marks);
+      gl.uniform1i(q.u('uMarkCount'), nm);
+      gl.uniform4f(q.u('uWave'), ...wave);
+      gl.uniform1f(q.u('uTime'), this.time);
+    }
+    const g = this.ground;
+    gl.useProgram(g.p);
+    gl.disable(gl.CULL_FACE);
+    gl.uniform3f(g.u('uRight'), ...this.right); gl.uniform3f(g.u('uUp'), ...this.up); gl.uniform3f(g.u('uFwd'), ...this.fwd);
+    gl.uniform2f(g.u('uTan'), ...this.tan);
+    gl.bindVertexArray(this.quad);
+    if (!this.opts.cutout) gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const j = this.jelly;
+    gl.useProgram(j.p);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    gl.uniform1f(j.u('uDrop'), 0);
+    for (const b of list) {
+      const m = this.mesh[`${b.kind}${b.owner}`];
+      gl.bindVertexArray(m.vao);
+      gl.uniform1f(j.u('uOwner'), b.owner === 0 ? 1 : -1);
+      gl.uniform1f(j.u('uCat'), b.kind === 'cat' ? 1 : 0);
+      gl.uniform1f(j.u('uBlink'), b.blink < 0 ? 1 : 0);
+      gl.uniform1f(j.u('uSeed'), b.seed);
+      gl.uniform3f(j.u('uPos'), b.x, b.y, b.z);
+      gl.uniform4f(j.u('uBody'), b.scale * SIZE[b.kind], b.sy + 0.014 * Math.sin(this.time * 2.2 + b.seed), b.jig, b.yaw);
+      gl.uniform2f(j.u('uBend'), b.bx, b.bz);
+      gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
+    }
+    if (this.drops.length) {
+      gl.uniform1f(j.u('uDrop'), 1);
+      gl.bindVertexArray(this.mesh.ball.vao);
+      gl.uniform2f(j.u('uBend'), 0, 0);
+      for (const d of this.drops) {
+        gl.uniform1f(j.u('uOwner'), d.owner === 0 ? 1 : -1);
+        gl.uniform3f(j.u('uPos'), d.x, d.y, d.z);
+        gl.uniform4f(j.u('uBody'), d.r * 2, 1, 0, 0);
+        gl.drawElements(gl.TRIANGLES, this.mesh.ball.n, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+    gl.bindVertexArray(null);
+    gl.flush();
+    gl.endFrameEXP?.();
+  }
+}
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));

@@ -1,0 +1,165 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
+
+export type Cue =
+  | 'drop'
+  | 'dropBig'
+  | 'push'
+  | 'fall'
+  | 'grow'
+  | 'croak'
+  | 'win'
+  | 'lose'
+  | 'tap'
+  | 'invalid';
+
+type SoundCue = Exclude<Cue, 'invalid'>;
+
+/** `voices` is how many copies may overlap when a cue repeats quickly. */
+const SOUNDS: Record<SoundCue, { source: number; voices: number; volume: number }> = {
+  drop: { source: require('../../assets/sounds/drop.wav'), voices: 3, volume: 0.9 },
+  dropBig: { source: require('../../assets/sounds/dropBig.wav'), voices: 2, volume: 1 },
+  push: { source: require('../../assets/sounds/push.wav'), voices: 3, volume: 0.6 },
+  fall: { source: require('../../assets/sounds/fall.wav'), voices: 2, volume: 0.8 },
+  grow: { source: require('../../assets/sounds/grow.wav'), voices: 1, volume: 1 },
+  croak: { source: require('../../assets/sounds/croak.wav'), voices: 1, volume: 0.9 },
+  win: { source: require('../../assets/sounds/win.wav'), voices: 1, volume: 1 },
+  lose: { source: require('../../assets/sounds/lose.wav'), voices: 1, volume: 0.8 },
+  tap: { source: require('../../assets/sounds/tap.wav'), voices: 2, volume: 0.45 },
+};
+
+const { ImpactFeedbackStyle: Impact, NotificationFeedbackType: Notice, AndroidHaptics } = Haptics;
+
+const IOS_HAPTICS: Record<Cue, () => Promise<void>> = {
+  drop: () => Haptics.impactAsync(Impact.Light),
+  dropBig: () => Haptics.impactAsync(Impact.Medium),
+  push: () => Haptics.selectionAsync(),
+  fall: () => Haptics.impactAsync(Impact.Soft),
+  grow: () => Haptics.notificationAsync(Notice.Success),
+  croak: () => Haptics.impactAsync(Impact.Soft),
+  win: () => Haptics.notificationAsync(Notice.Success),
+  lose: () => Haptics.impactAsync(Impact.Soft),
+  tap: () => Haptics.selectionAsync(),
+  invalid: () => Haptics.notificationAsync(Notice.Error),
+};
+
+const ANDROID_HAPTICS: Record<Cue, Haptics.AndroidHaptics> = {
+  drop: AndroidHaptics.Virtual_Key,
+  dropBig: AndroidHaptics.Long_Press,
+  push: AndroidHaptics.Clock_Tick,
+  fall: AndroidHaptics.Context_Click,
+  grow: AndroidHaptics.Confirm,
+  croak: AndroidHaptics.Context_Click,
+  win: AndroidHaptics.Confirm,
+  lose: AndroidHaptics.Context_Click,
+  tap: AndroidHaptics.Clock_Tick,
+  invalid: AndroidHaptics.Reject,
+};
+
+type Voice = { player: AudioPlayer; used: boolean };
+type Pool = { voices: Voice[]; next: number };
+
+const pools = new Map<SoundCue, Pool>();
+let soundOn = true;
+let hapticsOn = true;
+let ready: Promise<void> | null = null;
+
+function ignore() {}
+
+function getPool(cue: SoundCue): Pool {
+  let pool = pools.get(cue);
+  if (!pool) {
+    const { source, voices, volume } = SOUNDS[cue];
+    pool = { voices: [], next: 0 };
+    for (let i = 0; i < voices; i++) {
+      const player = createAudioPlayer(source, {
+        // Nothing listens to status updates, so keep them rare.
+        updateInterval: 10_000,
+        // Without this iOS tears the session down after every effect, which delays the next one.
+        keepAudioSessionActive: true,
+      });
+      // iOS browsers ignore volume and expo-audio warns about it.
+      if (Platform.OS !== 'web') player.volume = volume;
+      pool.voices.push({ player, used: false });
+    }
+    pools.set(cue, pool);
+  }
+  return pool;
+}
+
+function playSound(cue: SoundCue) {
+  const pool = getPool(cue);
+  const voice = pool.voices[pool.next];
+  pool.next = (pool.next + 1) % pool.voices.length;
+  const { player } = voice;
+
+  if (!voice.used) {
+    voice.used = true;
+    player.play();
+    return;
+  }
+  // Zero tolerance matters: by default iOS may "seek" to anywhere in a clip this short.
+  const rewound = player.seekTo(0, 0, 0);
+  if (Platform.OS === 'web') {
+    // Rewinding is immediate here, and play() must stay inside the user gesture.
+    rewound.catch(ignore);
+    player.play();
+  } else {
+    // Playing before the rewind lands would hit the end of the clip again and stop.
+    rewound.then(() => player.play()).catch(ignore);
+  }
+}
+
+function playHaptic(cue: Cue) {
+  if (Platform.OS === 'ios') {
+    IOS_HAPTICS[cue]().catch(ignore);
+  } else if (Platform.OS === 'android') {
+    Haptics.performAndroidHapticsAsync(ANDROID_HAPTICS[cue])
+      // Confirm and Reject need Android 11; Long_Press exists everywhere.
+      .catch(() => Haptics.performAndroidHapticsAsync(AndroidHaptics.Long_Press))
+      .catch(ignore);
+  }
+}
+
+/** Configure the audio session and preload every sound. Safe to call more than once. */
+export function initFeedback(): Promise<void> {
+  ready ??= (async () => {
+    try {
+      // Obey the silent switch and leave the player's own music running.
+      await setAudioModeAsync({
+        playsInSilentMode: false,
+        interruptionMode: 'mixWithOthers',
+        shouldPlayInBackground: false,
+      });
+    } catch {}
+    for (const cue of Object.keys(SOUNDS) as SoundCue[]) {
+      try {
+        getPool(cue);
+      } catch {}
+    }
+  })();
+  return ready;
+}
+
+/** Fire and forget: feedback must never break the game. */
+export function play(cue: Cue): void {
+  if (hapticsOn) {
+    try {
+      playHaptic(cue);
+    } catch {}
+  }
+  if (soundOn && cue !== 'invalid') {
+    try {
+      playSound(cue);
+    } catch {}
+  }
+}
+
+export function setSoundOn(on: boolean): void {
+  soundOn = on;
+}
+
+export function setHapticsOn(on: boolean): void {
+  hapticsOn = on;
+}

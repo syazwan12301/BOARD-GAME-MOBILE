@@ -1,1 +1,37 @@
-# BOARD-GAME-MOBILE
+# Papan
+
+A shelf of board games for iPhone and iPad. First game: **Kucing Jeli**, jelly cats that push each other around a board.
+Six more games are listed on the home screen as coming soon.
+
+## Run it
+
+```sh
+npm install
+npx expo start        # scan the QR code with Expo Go, or press i on a Mac with Xcode
+npm test              # rules and bot tests
+npm run typecheck
+```
+
+## Build for iOS 27
+
+The app is on Expo SDK 58. `eas.json` uses the `sdk-58` image, which compiles with Xcode 27 and the iOS 27 SDK.
+
+```sh
+npx eas-cli@latest build --platform ios --profile production
+```
+
+Set your own `ios.bundleIdentifier` in `app.json` before the first build.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `docs/RULES.md` | Game rules |
+| `src/games/kucing/engine.ts`, `ai.ts` | Rules and bot, pure TypeScript |
+| `src/games/kucing/three/` | Real-time 3D: soft-body physics, jelly shader, baked meshes |
+| `src/games/kucing/ui/` | Board, trays, animation timing |
+| `src/home/games.ts` | The coming-soon list |
+| `scripts/bake-cats.mjs` | Rebuilds the cat meshes |
+| `scripts/render-assets.mjs <tmpDir>` | Rebuilds cat stills, icon and splash from the 3D scene |
+| `scripts/make-sounds.mjs` | Rebuilds the sound effects |
+| `scripts/sim.ts` | Bot against bot, to check balance |

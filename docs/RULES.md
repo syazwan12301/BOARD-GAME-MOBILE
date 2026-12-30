@@ -1,6 +1,6 @@
 # Kucing Jeli rules
 
-Two players, a 6x6 board. Each starts with 8 kittens in their pool. Mango starts.
+Two players, a 6x6 board. Each starts with 8 kittens in their pool. Oyen starts.
 
 **Turn.** Place one kitten or cat from your pool on any empty square. It pushes every adjacent piece
 (all 8 directions, either colour) one square directly away.

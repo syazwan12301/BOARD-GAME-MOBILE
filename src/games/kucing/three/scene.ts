@@ -1,5 +1,5 @@
 import raw from './meshes.json';
-import { groundFrag, groundVert, jellyFrag, jellyVert } from './shaders';
+import { catFrag, catVert, groundFrag, groundVert, LAYERS } from './shaders';
 
 export type Look = { owner: 0 | 1; kind: 'kitten' | 'cat' };
 export type Body = Look & {
@@ -15,9 +15,9 @@ export type Body = Look & {
 type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; owner: 0 | 1 };
 export type Camera = { elevation: number; fov: number; halfWidth: number; targetY: number; targetZ: number };
 export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
-export const BOARD_CAMERA: Camera = { elevation: 1.13, fov: 0.3, halfWidth: 3.44, targetY: 0.12, targetZ: -0.06 };
+export const BOARD_CAMERA: Camera = { elevation: 1.03, fov: 0.3, halfWidth: 3.44, targetY: 0.12, targetZ: -0.06 };
 
-const SIZE = { kitten: 1.2, cat: 1.12 } as const;
+const SIZE = { kitten: 1.32, cat: 1.26 } as const;
 type V3 = [number, number, number];
 type Mesh = { vao: WebGLVertexArrayObject; n: number };
 type Prog = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
@@ -27,7 +27,7 @@ let decoded: Record<string, { v: Uint8Array; i: Uint8Array }> | null = null;
 const meshes = () => (decoded ??= Object.fromEntries(Object.entries(raw).map(([k, m]) => [k, { v: bytes(m.v), i: bytes(m.i) }])));
 const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
 
-/** Soft-body cats on a tray. Owns physics and drawing; knows nothing about rules or React. */
+/** Furry soft-body cats on a tray. Owns physics and drawing; knows nothing about rules or React. */
 export class JellyScene {
   bodies = new Map<string, Body>();
   drops: Drop[] = [];
@@ -44,7 +44,7 @@ export class JellyScene {
     this.gl = gl;
     this.bg = linear(opts.bg);
     this.ground = this.program(groundVert, groundFrag);
-    this.jelly = this.program(jellyVert, jellyFrag);
+    this.jelly = this.program(catVert, catFrag);
     this.quad = gl.createVertexArray()!;
     gl.bindVertexArray(this.quad);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -59,7 +59,7 @@ export class JellyScene {
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 4, gl.SHORT, true, 16, 0);
       gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.SHORT, true, 16, 8);
+      gl.vertexAttribPointer(1, 4, gl.SHORT, true, 16, 8);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW);
       this.mesh[name] = { vao, n: m.i.length / 2 };
@@ -92,7 +92,7 @@ export class JellyScene {
     const ty = Math.tan(c.fov / 2), tx = (ty * w) / h;
     const se = Math.sin(c.elevation), ce = Math.cos(c.elevation);
     const near = this.opts.grid ? 3.36 : 0;
-    const dist = Math.max(c.halfWidth / tx + near * ce, this.opts.grid ? (3.95 * se) / ty : 0);
+    const dist = Math.max(c.halfWidth / tx + near * ce, this.opts.grid ? (4.05 * se) / ty : 0);
     this.eye = [0, c.targetY + se * dist, c.targetZ + ce * dist];
     this.fwd = [0, -se, -ce]; this.right = [1, 0, 0]; this.up = [0, ce, -se];
     this.tan = [tx, ty];
@@ -130,7 +130,7 @@ export class JellyScene {
   spray(b: Body, n: number, power: number) {
     for (let i = 0; i < n && this.drops.length < 48; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, s = power * (0.6 + Math.random() * 0.7), r = b.kind === 'cat' ? 0.36 : 0.3;
-      this.drops.push({ x: b.x + Math.cos(a) * r, y: 0.08, z: b.z + Math.sin(a) * r, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 2.2 + Math.random() * 1.8, r: 0.05 + Math.random() * 0.05, owner: b.owner });
+      this.drops.push({ x: b.x + Math.cos(a) * r, y: 0.08, z: b.z + Math.sin(a) * r, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 0.5 + Math.random() * 0.7, r: 0.05 + Math.random() * 0.04, owner: b.owner });
     }
   }
   poke(b: Body, dx = 0, dz = 0) { b.vsy -= 5; b.jig = Math.min(1.4, b.jig + 0.9); b.bvx += dx * 9; b.bvz += dz * 9; b.blink = 0.0; }
@@ -166,7 +166,7 @@ export class JellyScene {
         if (b.mode === 'win' && b.y === 0 && b.age > 0.95) { b.age = 0; b.vy = 4.4; b.vsy = 5; }
       }
       b.x += b.vx * dt; b.z += b.vz * dt;
-      // The top lags behind the base: that lag is the jelly.
+      // The top lags behind the base: that lag is the wobble.
       b.bvx += (-150 * b.bx - 6.2 * b.bvx - ax * 0.42) * dt; b.bvz += (-150 * b.bz - 6.2 * b.bvz - az * 0.42) * dt;
       b.bx = clamp(b.bx + b.bvx * dt, -0.75, 0.75); b.bz = clamp(b.bz + b.bvz * dt, -0.75, 0.75);
       const airy = b.y > 0.02 ? 1 + clamp(Math.abs(b.vy) * 0.035, 0, 0.22) : 1;
@@ -178,7 +178,7 @@ export class JellyScene {
       if (b.dead) this.bodies.delete(b.id);
     }
     this.drops = this.drops.filter((d) => {
-      d.vy -= 16 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      d.vy -= 3 * dt; d.r -= dt * 0.16; d.vx *= 1 - 3 * dt; d.vz *= 1 - 3 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       if (d.y < d.r * 0.4) { d.y = d.r * 0.4; d.vy *= -0.25; d.vx *= 0.8; d.vz *= 0.8; d.r -= dt * 0.35; }
       return d.r > 0.012;
     });
@@ -226,9 +226,9 @@ export class JellyScene {
     const j = this.jelly;
     gl.useProgram(j.p);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    gl.uniform1f(j.u('uDrop'), 0);
+    gl.uniform1f(j.u('uPuff'), 0);
     for (const b of list) {
-      const m = this.mesh[`${b.kind}${b.owner}`];
+      const m = this.mesh[b.kind];
       gl.bindVertexArray(m.vao);
       gl.uniform1f(j.u('uOwner'), b.owner === 0 ? 1 : -1);
       gl.uniform1f(j.u('uCat'), b.kind === 'cat' ? 1 : 0);
@@ -237,10 +237,15 @@ export class JellyScene {
       gl.uniform3f(j.u('uPos'), b.x, b.y, b.z);
       gl.uniform4f(j.u('uBody'), b.scale * SIZE[b.kind], b.sy + 0.014 * Math.sin(this.time * 2.2 + b.seed), b.jig, b.yaw);
       gl.uniform2f(j.u('uBend'), b.bx, b.bz);
+      gl.uniform1f(j.u('uFur'), 0);
       gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
+      const fur = this.mesh[`${b.kind}Fur`];
+      gl.bindVertexArray(fur.vao);
+      gl.uniform1f(j.u('uFur'), 1);
+      gl.drawElementsInstanced(gl.TRIANGLES, fur.n, gl.UNSIGNED_SHORT, 0, LAYERS);
     }
     if (this.drops.length) {
-      gl.uniform1f(j.u('uDrop'), 1);
+      gl.uniform1f(j.u('uPuff'), 1); gl.uniform1f(j.u('uFur'), 0);
       gl.bindVertexArray(this.mesh.ball.vao);
       gl.uniform2f(j.u('uBend'), 0, 0);
       for (const d of this.drops) {

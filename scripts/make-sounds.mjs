@@ -72,36 +72,23 @@ function splash(out, at, length, seed, freq, q, amp) {
   add(out, at, length, (t) => filter(rnd(), freq(t), q) * amp(t));
 }
 
-/** One "kucing": closed "ku", mouth opens to "a", clipped "k". */
-function croak(out, at, length, { pitch = 1, gain = 1, seed = 7 } = {}) {
+/** A small meow: closed "mi", mouth opens to "a", closes on "ow". */
+function meow(out, at, length, { pitch = 1, gain = 1, seed = 7 } = {}) {
   const rnd = noise(seed);
-  const f1 = bandpass();
-  const f2 = bandpass();
-  const f3 = bandpass();
+  const [f1, f2, f3] = [bandpass(), bandpass(), bandpass()];
   let phase = 0;
-  let rattle = 0;
   add(out, at, length, (t) => {
     const p = t / length;
-    const open = smooth((p - 0.22) / 0.28);
-    // Pitch hops up as the mouth opens and sags at the end.
-    const f0 = pitch * (lerp(205, 300, smooth(p / 0.45)) - 85 * smooth((p - 0.55) / 0.45));
+    const open = smooth(p / 0.38) * (1 - smooth((p - 0.55) / 0.45));
+    const f0 = pitch * (lerp(560, 760, smooth(p / 0.35)) - 270 * smooth((p - 0.45) / 0.55)) * (1 + 0.012 * Math.sin(TAU * 7 * t));
     phase = (phase + f0 / RATE) % 1;
-    rattle += (TAU * lerp(38, 52, p)) / RATE;
-    // Glottal pulse (0.196 is its mean), plus breath that follows it.
-    const pulse = Math.sin(Math.PI * phase) ** 16 - 0.196;
-    const source = pulse + rnd() * 0.05;
-    const voice =
-      lerp(0.8, 1.2, open) * f1(source, lerp(430, 980, open), 5) +
-      lerp(0.6, 1.4, open) * f2(source, lerp(820, 1650, open), 7) +
-      0.5 * f3(source, 3100, 8) * open;
-    // The throat flutter is what makes it a cat instead of a duck.
-    const flutter = 1 - 0.55 * (0.5 + 0.5 * Math.cos(rattle)) * (1 - 0.3 * open);
-    const shape = smooth(p / 0.07) * lerp(0.55, 1, open) * (1 - smooth((p - 0.72) / 0.28));
-    return voice * flutter * shape * gain * 3;
+    const source = Math.sin(Math.PI * phase) ** 8 - 0.273 + rnd() * 0.03;
+    const back = smooth((p - 0.5) / 0.5); // the "ow" pulls the second formant down
+    const voice = 1.1 * f1(source, lerp(620, 1150, open), 3.5)
+      + lerp(0.9, 1.1, open) * f2(source, lerp(2700, 1900, open) - 1000 * back, 5)
+      + 0.35 * f3(source, 4100, 7) * (1 - back * 0.7);
+    return voice * smooth(p / 0.1) * (1 - smooth((p - 0.7) / 0.3)) * gain * 3;
   });
-  // Soft "k" consonants.
-  splash(out, at, 0.02, seed + 1, () => 1500, 2, (t) => gain * 0.35 * pluck(t, 0.002, 0.005));
-  splash(out, at + length * 0.86, 0.025, seed + 2, () => 2100, 2, (t) => gain * 0.25 * pluck(t, 0.002, 0.006));
 }
 
 function marimba(out, at, freq, gain, decay = 0.17) {
@@ -145,21 +132,21 @@ const sounds = {
     // Bubbles chirp upwards here: things are getting bigger.
     [523.25, 659.25, 880].forEach((f, i) =>
       tone(out, i * 0.095, 0.15, (t) => glide(f * 0.8, f * 1.06, t / 0.07), (t) => (0.6 + i * 0.08) * pluck(t, 0.004, 0.038), 0.1));
-    croak(out, 0.35, 0.23, { pitch: 1.18, gain: 1.05, seed: 51 });
+    meow(out, 0.3, 0.32, { pitch: 1.12, gain: 1, seed: 51 });
     return out;
   },
-  croak() {
-    const out = buffer(0.26);
-    croak(out, 0, 0.255, { seed: 61 });
+  meow() {
+    const out = buffer(0.46);
+    meow(out, 0, 0.45, { seed: 61 });
     return out;
   },
   win() {
     const out = buffer(1.45);
-    // Original phrase: a hop down, a skip, then a leap up to the croak.
+    // Original phrase: a hop down, a skip, then a leap up to the meow.
     const melody = [[0, 783.99], [0.13, 659.25], [0.26, 880], [0.45, 783.99], [0.58, 987.77], [0.76, 1174.66]];
     for (const [at, f] of melody) marimba(out, at, f, 0.7);
     for (const [at, f] of [[0, 392], [0.26, 440], [0.45, 493.88], [0.76, 587.33]]) marimba(out, at, f, 0.32, 0.2);
-    croak(out, 1.06, 0.27, { pitch: 1.1, gain: 0.95, seed: 71 });
+    meow(out, 1.02, 0.42, { pitch: 1.05, gain: 0.9, seed: 71 });
     return out;
   },
   lose() {

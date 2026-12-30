@@ -1,6 +1,6 @@
 # Papan
 
-A shelf of board games for iPhone and iPad. First game: **Kucing Jeli**, jelly cats that push each other around a board.
+A shelf of board games for iPhone and iPad. First game: **Kucing Jeli**, furry cats with wobbly bodies that push each other around a board.
 Six more games are listed on the home screen as coming soon.
 
 ## Run it
@@ -28,7 +28,7 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | --- | --- |
 | `docs/RULES.md` | Game rules |
 | `src/games/kucing/engine.ts`, `ai.ts` | Rules and bot, pure TypeScript |
-| `src/games/kucing/three/` | Real-time 3D: soft-body physics, jelly shader, baked meshes |
+| `src/games/kucing/three/` | Real-time 3D: soft-body physics, layered fur shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/bake-cats.mjs` | Rebuilds the cat meshes |

@@ -9,7 +9,7 @@ import { color } from '../theme';
 export default function Settings() {
   const { sound, haptics } = useStore();
   const rows = [
-    { label: 'Sound', value: sound, set: (v: boolean) => { setStore({ sound: v }); if (v) play('croak'); } },
+    { label: 'Sound', value: sound, set: (v: boolean) => { setStore({ sound: v }); if (v) play('meow'); } },
     { label: 'Vibration', value: haptics, set: (v: boolean) => { setStore({ haptics: v }); if (v) play('drop'); } },
   ];
   return (

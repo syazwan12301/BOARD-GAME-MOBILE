@@ -71,15 +71,15 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
 
   return (
     <View style={[styles.featured, { width, height }]}>
-      <View accessible accessibilityRole="image" accessibilityLabel="Two jelly cats, one mango, one blue pea"
+      <View accessible accessibilityRole="image" accessibilityLabel="Two cats: Oyen, a ginger tabby, and Tompok, a black and white kitten"
         style={StyleSheet.absoluteFill}
         onTouchStart={(e) => poke(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
         <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
-          camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.45, targetY: 0.66, targetZ: 0 }} />
+          camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.32, targetY: 0.76, targetZ: 0 }} />
       </View>
       <View style={{ padding: 22 }} pointerEvents="none">
         <Txt v="hero" c={color.pandan}>{GAME_NAME}</Txt>
-        <Txt c={color.ink}>Drop a jelly cat. Everyone nearby wobbles away.</Txt>
+        <Txt c={color.ink}>Drop a cat. Everyone nearby wobbles away.</Txt>
       </View>
       <View style={styles.cta}>
         <Button title={resume ? 'Continue' : 'Play'} style={{ flex: 1 }} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />

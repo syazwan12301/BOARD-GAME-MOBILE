@@ -8,7 +8,7 @@ export type Cue =
   | 'push'
   | 'fall'
   | 'grow'
-  | 'croak'
+  | 'meow'
   | 'win'
   | 'lose'
   | 'tap'
@@ -23,7 +23,7 @@ const SOUNDS: Record<SoundCue, { source: number; voices: number; volume: number 
   push: { source: require('../../assets/sounds/push.wav'), voices: 3, volume: 0.6 },
   fall: { source: require('../../assets/sounds/fall.wav'), voices: 2, volume: 0.8 },
   grow: { source: require('../../assets/sounds/grow.wav'), voices: 1, volume: 1 },
-  croak: { source: require('../../assets/sounds/croak.wav'), voices: 1, volume: 0.9 },
+  meow: { source: require('../../assets/sounds/meow.wav'), voices: 1, volume: 0.9 },
   win: { source: require('../../assets/sounds/win.wav'), voices: 1, volume: 1 },
   lose: { source: require('../../assets/sounds/lose.wav'), voices: 1, volume: 0.8 },
   tap: { source: require('../../assets/sounds/tap.wav'), voices: 2, volume: 0.45 },
@@ -37,7 +37,7 @@ const IOS_HAPTICS: Record<Cue, () => Promise<void>> = {
   push: () => Haptics.selectionAsync(),
   fall: () => Haptics.impactAsync(Impact.Soft),
   grow: () => Haptics.notificationAsync(Notice.Success),
-  croak: () => Haptics.impactAsync(Impact.Soft),
+  meow: () => Haptics.impactAsync(Impact.Soft),
   win: () => Haptics.notificationAsync(Notice.Success),
   lose: () => Haptics.impactAsync(Impact.Soft),
   tap: () => Haptics.selectionAsync(),
@@ -50,7 +50,7 @@ const ANDROID_HAPTICS: Record<Cue, Haptics.AndroidHaptics> = {
   push: AndroidHaptics.Clock_Tick,
   fall: AndroidHaptics.Context_Click,
   grow: AndroidHaptics.Confirm,
-  croak: AndroidHaptics.Context_Click,
+  meow: AndroidHaptics.Context_Click,
   win: AndroidHaptics.Confirm,
   lose: AndroidHaptics.Context_Click,
   tap: AndroidHaptics.Clock_Tick,

@@ -11,8 +11,8 @@ export function Wobble({ text, size, c, shade, style, tag = 'header' }: {
 }) {
   return (
     <View accessible accessibilityRole={tag} accessibilityLabel={text} style={[{ flexDirection: 'row', flexWrap: 'wrap' }, style]}>
-      {text.split(' ').map((word, w) => (
-        <View key={w} style={{ flexDirection: 'row', marginRight: size * 0.24 }}>
+      {text.split(' ').map((word, w, all) => (
+        <View key={w} style={{ flexDirection: 'row', marginRight: w < all.length - 1 ? size * 0.24 : 0 }}>
           {[...word].map((ch, i) => <Letter key={i} ch={ch} i={i + w * 4} size={size} c={c} shade={shade} />)}
         </View>
       ))}

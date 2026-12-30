@@ -44,7 +44,7 @@ export default function Setup() {
       <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top + 4 }]} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
           <PawButton icon="back" label="Back" onPress={() => router.back()} />
-          <Wobble text="New game" size={40} c={color.paper} shade={color.pandan} />
+          <Wobble text="New game" size={40} c={color.paper} shade={color.pandan} style={{ flex: 1 }} />
         </View>
 
         <View style={styles.row}>

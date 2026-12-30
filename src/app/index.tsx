@@ -37,7 +37,7 @@ export default function Home() {
           <Wobble text="Papan" size={30} c={color.pandan} />
           <PawButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
         </View>
-        <Wobble text={GAME_NAME} size={Math.min(78, page * 0.195)} c={color.paper} shade={color.pandan} style={{ width: page, justifyContent: 'center' }} />
+        <Wobble text={GAME_NAME} size={Math.min(78, page * 0.18)} c={color.paper} shade={color.pandan} style={{ width: page, justifyContent: 'center' }} />
         <Txt style={{ textAlign: 'center', marginTop: 8 }}>Drop a cat. Everyone nearby wobbles away.</Txt>
         <Stage width={Math.min(width, 560)} />
       </View>

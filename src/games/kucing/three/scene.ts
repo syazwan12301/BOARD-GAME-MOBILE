@@ -20,7 +20,8 @@ export const BOARD_CAMERA: Camera = { elevation: 0.86, fov: 0.3, halfWidth: 3.44
 const SIZE = { kitten: 1.08, cat: 1.1 } as const;
 type V3 = [number, number, number];
 type Mesh = { vao: WebGLVertexArrayObject; n: number };
-type Prog = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
+type Setter = '1f' | '2f' | '3f' | '4f' | '1i' | '4fv' | 'Matrix4fv';
+type Prog = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
 
 const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 let decoded: Record<string, { v: Uint8Array; i: Uint8Array }> | null = null;
@@ -83,7 +84,16 @@ export class JellyScene {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Program: ${gl.getProgramInfoLog(p)}`);
     const cache = new Map<string, WebGLUniformLocation | null>();
-    return { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)!; } };
+    return {
+      p,
+      set: (kind, name, ...v) => {
+        if (!cache.has(name)) cache.set(name, gl.getUniformLocation(p, name));
+        const at = cache.get(name);
+        // The compiler drops uniforms a shader never reads. WebGL ignores writes to those, but expo-gl
+        // on iOS turns the null location into 0 and overwrites whichever uniform really lives there.
+        if (at) (gl as unknown as Record<string, (...a: unknown[]) => void>)[`uniform${kind}`](at, ...v);
+      },
+    };
   }
 
   /** Pull the camera back until `halfWidth` fits at the near edge, whatever the aspect ratio. */
@@ -206,55 +216,55 @@ export class JellyScene {
 
     for (const q of [this.ground, this.jelly]) {
       gl.useProgram(q.p);
-      gl.uniformMatrix4fv(q.u('uViewProj'), false, this.vp);
-      gl.uniform3f(q.u('uEye'), ...this.eye);
-      gl.uniform3f(q.u('uBg'), ...this.bg);
-      gl.uniform1f(q.u('uGrid'), this.opts.grid ? 1 : 0);
-      gl.uniform4fv(q.u('uBlobs'), blobs);
-      gl.uniform1i(q.u('uBlobCount'), nb);
-      gl.uniform4fv(q.u('uMarks'), marks);
-      gl.uniform1i(q.u('uMarkCount'), nm);
-      gl.uniform4f(q.u('uWave'), ...wave);
-      gl.uniform1f(q.u('uTime'), this.time);
+      q.set('Matrix4fv', 'uViewProj', false, this.vp);
+      q.set('3f', 'uEye', ...this.eye);
+      q.set('3f', 'uBg', ...this.bg);
+      q.set('1f', 'uGrid', this.opts.grid ? 1 : 0);
+      q.set('4fv', 'uBlobs', blobs);
+      q.set('1i', 'uBlobCount', nb);
+      q.set('4fv', 'uMarks', marks);
+      q.set('1i', 'uMarkCount', nm);
+      q.set('4f', 'uWave', ...wave);
+      q.set('1f', 'uTime', this.time);
     }
     const g = this.ground;
     gl.useProgram(g.p);
     gl.disable(gl.CULL_FACE);
-    gl.uniform3f(g.u('uRight'), ...this.right); gl.uniform3f(g.u('uUp'), ...this.up); gl.uniform3f(g.u('uFwd'), ...this.fwd);
-    gl.uniform2f(g.u('uTan'), ...this.tan);
+    g.set('3f', 'uRight', ...this.right); g.set('3f', 'uUp', ...this.up); g.set('3f', 'uFwd', ...this.fwd);
+    g.set('2f', 'uTan', ...this.tan);
     gl.bindVertexArray(this.quad);
     if (!this.opts.cutout) gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const j = this.jelly;
     gl.useProgram(j.p);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    gl.uniform1f(j.u('uPuff'), 0);
+    j.set('1f', 'uPuff', 0);
     for (const b of list) {
       const m = this.mesh[b.kind];
       gl.bindVertexArray(m.vao);
-      gl.uniform1f(j.u('uOwner'), b.owner === 0 ? 1 : -1);
-      gl.uniform1f(j.u('uCat'), b.kind === 'cat' ? 1 : 0);
-      gl.uniform1f(j.u('uBlink'), b.blink < 0 ? 1 : 0);
-      gl.uniform1f(j.u('uSeed'), b.seed);
-      gl.uniform3f(j.u('uPos'), b.x, b.y, b.z);
-      gl.uniform4f(j.u('uBody'), b.scale * SIZE[b.kind], b.sy + 0.014 * Math.sin(this.time * 2.2 + b.seed), b.jig, b.yaw);
-      gl.uniform2f(j.u('uBend'), b.bx, b.bz);
-      gl.uniform1f(j.u('uPose'), this.opts.grid ? (b.kind === 'cat' ? 0.34 : 0.12) : 0);
-      gl.uniform1f(j.u('uFur'), 0);
+      j.set('1f', 'uOwner', b.owner === 0 ? 1 : -1);
+      j.set('1f', 'uCat', b.kind === 'cat' ? 1 : 0);
+      j.set('1f', 'uBlink', b.blink < 0 ? 1 : 0);
+      j.set('1f', 'uSeed', b.seed);
+      j.set('3f', 'uPos', b.x, b.y, b.z);
+      j.set('4f', 'uBody', b.scale * SIZE[b.kind], b.sy + 0.014 * Math.sin(this.time * 2.2 + b.seed), b.jig, b.yaw);
+      j.set('2f', 'uBend', b.bx, b.bz);
+      j.set('1f', 'uPose', this.opts.grid ? (b.kind === 'cat' ? 0.34 : 0.12) : 0);
+      j.set('1f', 'uFur', 0);
       gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
       const fur = this.mesh[`${b.kind}Fur`];
       gl.bindVertexArray(fur.vao);
-      gl.uniform1f(j.u('uFur'), 1);
+      j.set('1f', 'uFur', 1);
       gl.drawElementsInstanced(gl.TRIANGLES, fur.n, gl.UNSIGNED_SHORT, 0, LAYERS);
     }
     if (this.drops.length) {
-      gl.uniform1f(j.u('uPuff'), 1); gl.uniform1f(j.u('uFur'), 0);
+      j.set('1f', 'uPuff', 1); j.set('1f', 'uFur', 0);
       gl.bindVertexArray(this.mesh.ball.vao);
-      gl.uniform2f(j.u('uBend'), 0, 0);
+      j.set('2f', 'uBend', 0, 0);
       for (const d of this.drops) {
-        gl.uniform1f(j.u('uOwner'), d.owner === 0 ? 1 : -1);
-        gl.uniform3f(j.u('uPos'), d.x, d.y, d.z);
-        gl.uniform4f(j.u('uBody'), d.r * 2, 1, 0, 0);
+        j.set('1f', 'uOwner', d.owner === 0 ? 1 : -1);
+        j.set('3f', 'uPos', d.x, d.y, d.z);
+        j.set('4f', 'uBody', d.r * 2, 1, 0, 0);
         gl.drawElements(gl.TRIANGLES, this.mesh.ball.n, gl.UNSIGNED_SHORT, 0);
       }
     }

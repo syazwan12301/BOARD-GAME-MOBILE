@@ -50,10 +50,10 @@ export function JellyView({ bg, grid, camera, style, onReady }: Props) {
         s.step(last ? (now - last) / 1000 : 1 / 60);
         const t0 = Date.now();
         s.render();
-        if (DEBUG && (++frames < 4 || frames % 20 === 0)) {
-          const px = new Uint8Array(4);
-          g.readPixels(g.drawingBufferWidth >> 1, g.drawingBufferHeight >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-          setReport((r) => `${r.split('\n')[0]}\nframe ${frames}: ${Date.now() - t0}ms ${g.drawingBufferWidth}x${g.drawingBufferHeight} err ${g.getError()} px ${[...px]} cats ${s.bodies.size}`);
+        // getError waits for the GPU, so a slow software renderer cannot fall minutes behind.
+        if (DEBUG) {
+          const err = g.getError(); frames++;
+          if (err || frames % 10 === 0) setReport((r) => `${r.split('\n')[0]}\nframe ${frames}: ${Date.now() - t0}ms ${g.drawingBufferWidth}x${g.drawingBufferHeight} err ${err} cats ${s.bodies.size}`);
         }
       }
       last = now;
@@ -67,8 +67,12 @@ export function JellyView({ bg, grid, camera, style, onReady }: Props) {
     <View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">
       {failed
         ? <Txt style={{ margin: 24 }}>The 3D table could not start on this device. Restart the app to try again.</Txt>
-        : <GLView style={StyleSheet.absoluteFill} msaaSamples={4} onContextCreate={create} />}
-      {DEBUG && <Txt v="label" style={{ position: 'absolute', left: 8, right: 8, bottom: 8 }}>{report}</Txt>}
+        : <GLView style={DEBUG ? styles.tiny : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : 4} onContextCreate={create} />}
+      {DEBUG && <Txt v="label" style={{ position: 'absolute', left: 8, right: 8, top: 0, fontSize: 12 }}>{report}</Txt>}
     </View>
   );
 }
+const styles = StyleSheet.create({
+  // CI has no GPU: draw a quarter of the size each way and blow it up.
+  tiny: { position: 'absolute', left: 0, top: 0, width: '25%', height: '25%', transformOrigin: '0% 0%', transform: [{ scale: 4 }] },
+});

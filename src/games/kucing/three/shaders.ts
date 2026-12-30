@@ -118,12 +118,12 @@ uniform mat4 uViewProj;
 uniform vec3 uPos;
 uniform vec4 uBody;                        // scale, stretch, jiggle, yaw
 uniform vec2 uBend;
-uniform float uTime, uSeed, uFur, uCat;
-out vec3 vWorld, vNor, vObj;
+uniform float uTime, uSeed, uFur, uCat, uPose;
+out vec3 vWorld, vNor, vObj, vObjN;
 out float vAo, vLayer, vExtra;
 void main() {
   vec3 p = aPos.xyz * 2.0, n = normalize(aNor.xyz);
-  vObj = p; vAo = aPos.w * 2.0; vExtra = aNor.w;
+  vObj = p; vObjN = n; vAo = aPos.w * 2.0; vExtra = aNor.w;
   vLayer = 0.0;
   if (uFur > 0.5) {
     float h = float(gl_InstanceID + 1) / float(${LAYERS});
@@ -135,6 +135,8 @@ void main() {
   }
   float cs = cos(uBody.w), sn = sin(uBody.w);
   p.xz = mat2(cs, -sn, sn, cs) * p.xz; n.xz = mat2(cs, -sn, sn, cs) * n.xz;
+  // On the board, lean back with feet planted so the high camera still sees the whole pose.
+  p.z -= uPose * p.y; n = normalize(vec3(n.x, n.y + uPose * n.z, n.z));
   // The coat is fur, the motion is jelly: volume-preserving squash, a lagging top, a shiver after impact.
   float h = max(p.y, 0.0), sy = uBody.y;
   float wide = 1.0 / sqrt(max(sy, 0.25)), bulge = mix(wide * wide, wide, smoothstep(0.0, 0.45, h));
@@ -154,7 +156,7 @@ void main() {
 
 export const catFrag = /* glsl */ `#version 300 es
 ${common}
-in vec3 vWorld, vNor, vObj;
+in vec3 vWorld, vNor, vObj, vObjN;
 in float vAo, vLayer, vExtra;
 out vec4 outColor;
 uniform float uOwner;                      // +1 Oyen (ginger tabby), -1 Tompok (black and white)
@@ -172,18 +174,19 @@ float blob(vec2 p, vec2 c, vec2 r, float soft) { return smoothstep(1.0 + soft, 1
 /** Coat colour. q = head space (nose is +z), head = 1 on the head. */
 vec3 coat(vec3 p, vec3 q, float head) {
   float u = abs(q.x), body = 1.0 - head, wob = noise(p * 9.0 + 3.0) - 0.5;
-  float paws = smoothstep(0.082, 0.066, p.y) * mix(1.0, smoothstep(0.06, 0.10, p.z) * step(abs(p.x), 0.16), uCat) * body;
-  float bib = blob(p.xy, vec2(0.0, 0.40), vec2(0.115, 0.17), 0.05) * smoothstep(0.02, 0.06, p.z) * uCat * body;
+  float toes = mix(max(smoothstep(0.245, 0.275, p.z), step(p.z, -0.1)), smoothstep(0.045, 0.075, p.z) * (1.0 - step(0.15, p.x) * step(0.158, p.z)) * step(p.x, 0.25), uCat);
+  float paws = smoothstep(0.088, 0.072, p.y) * toes * body;
+  float bib = blob(p.xy, vec2(0.0, 0.41), vec2(0.088, 0.17), 0.06) * smoothstep(0.05, 0.09, p.z) * uCat * body;
   float muzzle = blob(q.xy, vec2(0.0, -0.075), vec2(0.088, 0.060), 0.05) * smoothstep(0.05, 0.09, q.z) * head;
   // Tail coordinate: 0 at the root, 1 at the tip.
-  float tail = mix(smoothstep(0.42, 0.45, p.y) * step(p.z, -0.2), smoothstep(0.255, 0.285, p.x + max(p.z - 0.1, 0.0) * 0.6) * step(p.y, 0.17), uCat) * body;
-  float along = mix((p.y - 0.42) / 0.30, (p.z + 0.25) / 0.52, uCat);
+  float tail = mix(smoothstep(0.445, 0.47, p.y) * step(p.z, -0.3), max(smoothstep(0.262, 0.28, p.x + max(p.z - 0.1, 0.0) * 0.6), smoothstep(-0.345, -0.36, p.z)) * step(p.y, 0.115), uCat) * body;
+  float along = mix((p.y - 0.42) / 0.30, (p.z + 0.36) / 0.62, uCat);
   if (uOwner > 0.0) {
     vec3 base = lin(vec3(1.0, 0.69, 0.36)), dark = lin(vec3(0.90, 0.46, 0.17)), cream = lin(vec3(1.0, 0.95, 0.86));
-    // Soft, wide bands that start at the spine and stop on the flanks.
-    float axis = mix(p.z * 1.0 - p.y * 0.35, p.y, uCat);
-    float band = smoothstep(0.35, 0.55, sin(axis * mix(50.0, 40.0, uCat) + 0.6 + wob * 0.8));
-    float flank = mix(smoothstep(0.14, 0.19, p.y), smoothstep(0.13, 0.17, abs(p.x)) * smoothstep(0.10, 0.14, p.y) * smoothstep(0.52, 0.47, p.y), uCat);
+    // Bands wrap the rib cage square to the spine and fade out toward the belly.
+    float axis = mix(-0.80 * p.z + 0.55 * p.y, 0.70 * p.y + 0.62 * p.z, uCat);
+    float band = smoothstep(0.30, 0.50, sin(axis * mix(56.0, 46.0, uCat) + 0.9 + wob * 0.7));
+    float flank = mix(smoothstep(0.13, 0.20, p.y), smoothstep(0.11, 0.17, abs(p.x) + max(-0.06 - p.z, 0.0) * 1.2) * smoothstep(0.10, 0.15, p.y), uCat);
     float s = band * flank * body * (1.0 - tail);
     s = max(s, tail * smoothstep(0.25, 0.45, sin(along * 19.0)));
     float crown = max(blob(q.xy, vec2(0.0, 0.150), vec2(0.014, 0.050), 0.12), blob(vec2(u, q.y), vec2(0.048, 0.146), vec2(0.013, 0.036), 0.12));
@@ -194,7 +197,7 @@ vec3 coat(vec3 p, vec3 q, float head) {
   vec3 black = lin(vec3(0.255, 0.265, 0.32)), white = lin(vec3(0.99, 0.98, 0.96));
   float mask = smoothstep(0.012, -0.006, u - 0.010 - max(0.0, 0.085 - q.y) * 0.42) * smoothstep(0.04, 0.08, q.z) * smoothstep(-0.13, -0.11, q.y) * smoothstep(0.135, 0.12, q.y) * head;
   mask *= smoothstep(0.135, 0.12, u);
-  vec3 spotAt = mix(vec3(-0.12, 0.38, -0.20), vec3(-0.27, 0.26, -0.02), uCat);
+  vec3 spotAt = mix(vec3(-0.12, 0.39, -0.24), vec3(-0.21, 0.27, -0.13), uCat);
   float spot = smoothstep(0.012, -0.008, length(p - spotAt) - 0.105 + wob * 0.03) * body * (1.0 - tail);
   return mix(black, white, max(max(max(muzzle, mask), max(bib, paws)), max(spot, tail * smoothstep(0.66, 0.70, along))));
 }
@@ -205,8 +208,8 @@ void main() {
   if (uPuff > 0.5) { outColor = vec4(finish(vec3(0.97) * (0.72 + 0.28 * dot(N, L))), 1.0); return; }
 
   // Head space, matching HEADS in scripts/bake-cats.mjs.
-  float tilt = mix(0.55, 0.42, uCat), hs = mix(1.08, 1.22, uCat);
-  vec3 hc = mix(vec3(0.0, 0.255, 0.15), vec3(0.0, 0.665, 0.04), uCat), d0 = vObj - hc;
+  float tilt = mix(0.42, 0.30, uCat), hs = mix(0.98, 1.06, uCat);
+  vec3 hc = mix(vec3(0.0, 0.285, 0.17), vec3(0.0, 0.675, 0.10), uCat), d0 = vObj - hc;
   float ct = cos(tilt), st = sin(tilt);
   vec3 q = vec3(d0.x, d0.y * ct - d0.z * st, d0.y * st + d0.z * ct) / hs;
   float head = smoothstep(0.02, -0.02, length(q * vec3(0.80, 0.98, q.z > 0.0 ? 0.80 : 0.95)) - 0.190);
@@ -243,7 +246,7 @@ void main() {
     vec3 ink = lin(vec3(0.17, 0.12, 0.13));
     // Inner ears, as rounded triangles.
     vec2 er = vec2(u - 0.142 - (q.y - 0.15) * 0.32, q.y - 0.158);
-    float inner = smoothstep(0.004, -0.004, max(abs(er.x) - 0.030 + max(er.y + 0.02, 0.0) * 0.42, -er.y - 0.032)) * smoothstep(-0.03, -0.005, q.z);
+    float inner = smoothstep(0.004, -0.004, max(abs(er.x) - 0.030 + max(er.y + 0.02, 0.0) * 0.42, -er.y - 0.032)) * smoothstep(0.15, 0.45, dot(vObjN, vec3(0.0, st, ct)));
     col = mix(col, lin(vec3(1.0, 0.74, 0.70)) * lit, inner);
     // Blush, nose, small smile.
     col = mix(col, lin(vec3(1.0, 0.55, 0.50)) * lit, 0.55 * front * smoothstep(1.25, 0.55, length((vec2(u, q.y) - vec2(0.150, -0.050)) / vec2(0.030, 0.019))));

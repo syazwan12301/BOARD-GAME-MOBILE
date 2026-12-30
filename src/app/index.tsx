@@ -54,8 +54,8 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
   const scene = useRef<JellyScene | null>(null);
   const onReady = useCallback((s: JellyScene) => {
     scene.current = s;
-    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.2, y: 1.6, mode: 'drop' });
-    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.5, y: 2.6, mode: 'drop' });
+    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.35, y: 1.6, mode: 'drop' });
+    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.55, y: 2.6, mode: 'drop' });
   }, []);
 
   // Poke whichever cat is under the finger.

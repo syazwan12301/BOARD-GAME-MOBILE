@@ -31,6 +31,7 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `src/games/kucing/three/` | Real-time 3D: soft-body physics, short plush coat shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/home/games.ts` | The coming-soon list |
+| `scripts/turntable.mjs <tmpDir>` | Renders both cats from four sides to check anatomy |
 | `scripts/bake-cats.mjs` | Rebuilds the cat meshes |
 | `scripts/render-assets.mjs <tmpDir>` | Rebuilds cat stills, icon and splash from the 3D scene |
 | `scripts/make-sounds.mjs` | Rebuilds the sound effects |

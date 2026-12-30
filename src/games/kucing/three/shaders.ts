@@ -107,7 +107,8 @@ void main() {
   outColor = vec4(finish(col), 1.0);
 }`;
 
-export const LAYERS = 9;
+/** Fur shells per cat. The coat is short plush, so a few are enough. */
+export const LAYERS = 5;
 
 export const catVert = /* glsl */ `#version 300 es
 precision highp float;
@@ -127,7 +128,7 @@ void main() {
   if (uFur > 0.5) {
     float h = float(gl_InstanceID + 1) / float(${LAYERS});
     vLayer = h;
-    float reach = mix(0.027, 0.033, uCat) * aNor.w;
+    float reach = 0.013 * aNor.w;
     vec3 comb = vec3(0.0, -0.75, -0.45);   // fur lies down and back
     comb -= n * dot(comb, n);
     p += (n * h + comb * h * h * 1.15) * reach;
@@ -170,34 +171,32 @@ float blob(vec2 p, vec2 c, vec2 r, float soft) { return smoothstep(1.0 + soft, 1
 
 /** Coat colour. q = head space (nose is +z), head = 1 on the head. */
 vec3 coat(vec3 p, vec3 q, float head) {
-  float u = abs(q.x), wob = noise(p * 13.0 + 3.0) - 0.5;
-  float neck = mix(0.30, 0.56, uCat);
-  float paws = smoothstep(0.075, 0.045, p.y + wob * 0.03) * step(-0.02, p.z);
-  float bib = blob(vec2(p.x, p.y), vec2(0.0, neck * 0.72), vec2(0.105, neck * 0.42), 0.18) * smoothstep(0.02, 0.09, p.z + wob * 0.04) * (1.0 - head);
-  float muzzle = blob(q.xy, vec2(0.0, -0.072), vec2(0.105, 0.066), 0.16) * smoothstep(0.06, 0.12, q.z) * head;
+  float u = abs(q.x), body = 1.0 - head, wob = noise(p * 9.0 + 3.0) - 0.5;
+  float paws = smoothstep(0.082, 0.066, p.y) * mix(1.0, smoothstep(0.06, 0.10, p.z) * step(abs(p.x), 0.16), uCat) * body;
+  float bib = blob(p.xy, vec2(0.0, 0.40), vec2(0.115, 0.17), 0.05) * smoothstep(0.02, 0.06, p.z) * uCat * body;
+  float muzzle = blob(q.xy, vec2(0.0, -0.075), vec2(0.088, 0.060), 0.05) * smoothstep(0.05, 0.09, q.z) * head;
+  // Tail coordinate: 0 at the root, 1 at the tip.
+  float tail = mix(smoothstep(0.42, 0.45, p.y) * step(p.z, -0.2), smoothstep(0.255, 0.285, p.x + max(p.z - 0.1, 0.0) * 0.6) * step(p.y, 0.17), uCat) * body;
+  float along = mix((p.y - 0.42) / 0.30, (p.z + 0.25) / 0.52, uCat);
   if (uOwner > 0.0) {
-    vec3 base = mix(lin(vec3(0.97, 0.63, 0.29)), lin(vec3(1.0, 0.76, 0.46)), smoothstep(0.25, -0.05, p.z + wob * 0.3) * 0.0 + smoothstep(0.12, 0.02, p.y));
-    vec3 dark = lin(vec3(0.80, 0.37, 0.11));
-    // Body bands, tail rings, the tabby M and cheek lines.
-    float band = sin(p.y * mix(34.0, 25.0, uCat) - p.z * 16.0 + wob * 3.4 + u * 6.0);
-    float s = smoothstep(0.30, 0.62, band) * smoothstep(0.03, 0.12, abs(p.x) + max(-p.z, 0.0));
-    float tail = max(smoothstep(0.23, 0.26, p.x) , smoothstep(-0.24, -0.27, p.z));
-    s = mix(s, smoothstep(0.1, 0.45, sin((p.x - p.z * 1.0 + p.y * 1.2) * 44.0)), tail * (1.0 - head));
-    float m = smoothstep(0.30, 0.65, cos(q.x * 78.0)) * smoothstep(0.066, 0.095, q.y) * smoothstep(0.115, 0.085, u);
-    float cheek = smoothstep(0.35, 0.7, sin((q.y + u * 0.35) * 82.0 + 1.2)) * smoothstep(0.135, 0.165, u) * smoothstep(0.075, 0.04, q.y) * smoothstep(-0.13, -0.08, q.y);
-    float crown = smoothstep(0.35, 0.7, sin(q.z * 52.0 + wob * 2.0)) * smoothstep(0.06, -0.02, q.z) * smoothstep(0.02, 0.08, q.y);
-    s = mix(s, max(max(m, cheek), crown), head);
-    vec3 c = mix(base, dark, s * 0.85);
-    vec3 cream = lin(vec3(1.0, 0.95, 0.86));
-    float eyeRim = blob(vec2(u, q.y), vec2(0.082, 0.02), vec2(0.066, 0.060), 0.10) * head * smoothstep(0.03, 0.09, q.z);
-    c = mix(c, cream, max(max(muzzle, bib), max(paws, eyeRim * 0.55)));
-    return c;
+    vec3 base = lin(vec3(1.0, 0.69, 0.36)), dark = lin(vec3(0.90, 0.46, 0.17)), cream = lin(vec3(1.0, 0.95, 0.86));
+    // Soft, wide bands that start at the spine and stop on the flanks.
+    float axis = mix(p.z * 1.0 - p.y * 0.35, p.y, uCat);
+    float band = smoothstep(0.35, 0.55, sin(axis * mix(50.0, 40.0, uCat) + 0.6 + wob * 0.8));
+    float flank = mix(smoothstep(0.14, 0.19, p.y), smoothstep(0.13, 0.17, abs(p.x)) * smoothstep(0.10, 0.14, p.y) * smoothstep(0.52, 0.47, p.y), uCat);
+    float s = band * flank * body * (1.0 - tail);
+    s = max(s, tail * smoothstep(0.25, 0.45, sin(along * 19.0)));
+    float crown = max(blob(q.xy, vec2(0.0, 0.150), vec2(0.014, 0.050), 0.12), blob(vec2(u, q.y), vec2(0.048, 0.146), vec2(0.013, 0.036), 0.12));
+    float cheek = blob(vec2(u, q.y), vec2(0.215, 0.010), vec2(0.036, 0.0105), 0.15);
+    s = max(s, max(crown, cheek) * head * smoothstep(-0.06, 0.0, q.z));
+    return mix(mix(base, dark, s), cream, max(max(muzzle, bib), paws));
   }
-  vec3 black = lin(vec3(0.20, 0.20, 0.235)), white = lin(vec3(0.98, 0.97, 0.95));
-  float blaze = smoothstep(0.012, -0.004, u - 0.012 - max(0.0, 0.06 - q.y) * 0.34 - wob * 0.012) * smoothstep(0.03, 0.09, q.z) * smoothstep(0.15, 0.11, q.y) * head;
-  float patch_ = smoothstep(0.05, -0.02, length((p - vec3(-0.15, mix(0.17, 0.24, uCat), -0.17)) * vec3(1.0, 0.9, 0.8)) - mix(0.085, 0.13, uCat) + wob * 0.06) * (1.0 - head);
-  float tip = max(smoothstep(0.27, 0.30, p.y) * step(0.24, p.x) * (1.0 - uCat), smoothstep(0.12, 0.16, p.z) * step(0.245, p.x) * uCat) * (1.0 - head);
-  return mix(black, white, max(max(max(muzzle, blaze), max(bib, paws)), max(patch_, tip)));
+  vec3 black = lin(vec3(0.255, 0.265, 0.32)), white = lin(vec3(0.99, 0.98, 0.96));
+  float mask = smoothstep(0.012, -0.006, u - 0.010 - max(0.0, 0.085 - q.y) * 0.42) * smoothstep(0.04, 0.08, q.z) * smoothstep(-0.13, -0.11, q.y) * smoothstep(0.135, 0.12, q.y) * head;
+  mask *= smoothstep(0.135, 0.12, u);
+  vec3 spotAt = mix(vec3(-0.12, 0.38, -0.20), vec3(-0.27, 0.26, -0.02), uCat);
+  float spot = smoothstep(0.012, -0.008, length(p - spotAt) - 0.105 + wob * 0.03) * body * (1.0 - tail);
+  return mix(black, white, max(max(max(muzzle, mask), max(bib, paws)), max(spot, tail * smoothstep(0.66, 0.70, along))));
 }
 
 void main() {
@@ -206,12 +205,12 @@ void main() {
   if (uPuff > 0.5) { outColor = vec4(finish(vec3(0.97) * (0.72 + 0.28 * dot(N, L))), 1.0); return; }
 
   // Head space, matching HEADS in scripts/bake-cats.mjs.
-  float tilt = mix(0.62, 0.60, uCat), hs = mix(1.0, 1.04, uCat);
-  vec3 hc = mix(vec3(0.0, 0.375, 0.07), vec3(0.0, 0.69, 0.09), uCat), d0 = vObj - hc;
+  float tilt = mix(0.55, 0.42, uCat), hs = mix(1.08, 1.22, uCat);
+  vec3 hc = mix(vec3(0.0, 0.255, 0.15), vec3(0.0, 0.665, 0.04), uCat), d0 = vObj - hc;
   float ct = cos(tilt), st = sin(tilt);
   vec3 q = vec3(d0.x, d0.y * ct - d0.z * st, d0.y * st + d0.z * ct) / hs;
-  float head = smoothstep(0.02, -0.02, length(q * vec3(0.92, 1.0, q.z > 0.0 ? 0.78 : 0.95)) - 0.215);
-  head = max(head, smoothstep(0.10, 0.12, q.y) * step(-0.2, q.z));
+  float head = smoothstep(0.02, -0.02, length(q * vec3(0.80, 0.98, q.z > 0.0 ? 0.80 : 0.95)) - 0.190);
+  head = max(head, smoothstep(0.09, 0.11, q.y) * step(-0.12, q.z));
   float u = abs(q.x);
 
   if (uFur < 0.5 && vExtra > 0.5) { outColor = vec4(0.97, 0.97, 0.95, 1.0); return; } // whisker
@@ -228,8 +227,8 @@ void main() {
     vec3 sp = vObj * vec3(235.0, 96.0, 150.0);
     float strand = noise(sp) * 0.62 + noise(sp * 2.1 + 9.0) * 0.38;
     float clump = noise(vObj * 34.0 + uSeed);
-    if (strand + clump * 0.22 < 0.24 + vLayer * 0.42) discard;
-    c *= mix(0.74, 1.08, vLayer) * mix(0.90, 1.08, strand);
+    if (strand + clump * 0.22 < 0.16 + vLayer * 0.42) discard;
+    c *= mix(0.90, 1.04, vLayer) * mix(0.95, 1.04, strand);
     float rim = pow(1.0 - nv, 2.2) * vLayer;
     vec3 col = c * lit + (0.30 * c + 0.035) * rim * (0.5 + light);
     outColor = vec4(finish(col), 1.0);
@@ -237,43 +236,32 @@ void main() {
   }
 
   float grain = noise(vObj * vec3(235.0, 96.0, 150.0));
-  vec3 col = c * lit * mix(0.80, 1.0, grain);
+  vec3 col = c * lit * mix(0.92, 1.0, grain);
 
   if (head > 0.5) {
-    // Inner ears.
-    float inner = smoothstep(0.135, 0.165, q.y) * smoothstep(-0.034, -0.012, q.z) * smoothstep(0.0, 0.25, N.z);
-    inner *= smoothstep(0.050, 0.030, abs(u - 0.116 - (q.y - 0.12) * 0.30) + max(q.y - 0.16, 0.0) * 0.28);
-    col = mix(col, lin(vec3(0.95, 0.66, 0.62)) * lit * 0.95, inner);
-    float front = smoothstep(0.08, 0.11, q.z);
-    float px = 0.0035;
-    // Mouth and nose.
-    vec2 m = vec2(u - 0.021, q.y + 0.066);
-    float lip = max(abs(length(m) - 0.021) - 0.0032, m.y);
-    lip = min(lip, max(u - 0.0026, abs(q.y + 0.056) - 0.012));
-    col = mix(col, lin(vec3(0.34, 0.17, 0.15)) * lit, smoothstep(px, -px, lip) * front);
-    float nose = max(u * 0.80 - (q.y + 0.050) * 0.72 - 0.001, q.y + 0.021);
-    vec3 pink = uOwner > 0.0 ? lin(vec3(0.90, 0.47, 0.44)) : lin(vec3(0.88, 0.52, 0.54));
-    col = mix(col, pink * lit + 0.30 * pow(max(dot(reflect(-V, N), L), 0.0), 18.0), smoothstep(px, -px, nose) * smoothstep(0.17, 0.18, q.z));
-
-    // Eyes: almond opening, iris, deep pupil, wet highlight.
-    vec2 e = vec2(u - 0.081, q.y - 0.018);
-    e = mat2(0.966, -0.259, 0.259, 0.966) * e; // outer corners lift
-    float ry = mix(0.045, 0.040, uCat) * (1.0 - 0.96 * uBlink);
-    float eye = (length(e / vec2(0.048, ry)) - 1.0) * min(ry, 0.045);
-    float zone = smoothstep(0.075, 0.095, q.z);
-    col = mix(col, lin(vec3(0.13, 0.09, 0.08)), smoothstep(0.0085, 0.0045, eye) * zone);
-    vec2 g = vec2(u - 0.079, q.y - 0.017);
-    float r = length(g);
-    vec3 iris = uOwner > 0.0 ? mix(lin(vec3(0.62, 0.78, 0.30)), lin(vec3(0.30, 0.52, 0.20)), smoothstep(0.012, 0.045, r))
-                             : mix(lin(vec3(1.0, 0.84, 0.30)), lin(vec3(0.86, 0.55, 0.12)), smoothstep(0.012, 0.045, r));
-    iris *= 0.82 + 0.30 * smoothstep(0.03, -0.03, g.y);
-    float pupil = length(g / vec2(0.0255, 0.031)) - 1.0;
-    vec3 ball = mix(iris, vec3(0.004), smoothstep(0.10, -0.06, pupil));
-    ball *= mix(0.55, 1.0, smoothstep(0.036, 0.012, g.y)); // lid shadow
-    vec2 hl = vec2(q.x - sign(q.x) * 0.079, q.y - 0.017);
-    ball += smoothstep(0.0115, 0.0085, length(hl - vec2(-0.012, 0.015)));
-    ball += 0.55 * smoothstep(0.0065, 0.004, length(hl - vec2(0.013, -0.013)));
-    col = mix(col, ball, smoothstep(px, -px, eye) * zone);
+    float px = 0.003, front = smoothstep(0.05, 0.08, q.z);
+    vec3 ink = lin(vec3(0.17, 0.12, 0.13));
+    // Inner ears, as rounded triangles.
+    vec2 er = vec2(u - 0.142 - (q.y - 0.15) * 0.32, q.y - 0.158);
+    float inner = smoothstep(0.004, -0.004, max(abs(er.x) - 0.030 + max(er.y + 0.02, 0.0) * 0.42, -er.y - 0.032)) * smoothstep(-0.03, -0.005, q.z);
+    col = mix(col, lin(vec3(1.0, 0.74, 0.70)) * lit, inner);
+    // Blush, nose, small smile.
+    col = mix(col, lin(vec3(1.0, 0.55, 0.50)) * lit, 0.55 * front * smoothstep(1.25, 0.55, length((vec2(u, q.y) - vec2(0.150, -0.050)) / vec2(0.030, 0.019))));
+    vec2 m = vec2(u - 0.0175, q.y + 0.060);
+    float smile = max(abs(length(m) - 0.0175) - 0.0036, m.y);
+    col = mix(col, ink, smoothstep(px, -px, smile) * front);
+    float nose = (length((vec2(q.x, q.y) - vec2(0.0, -0.043)) / vec2(0.0155, 0.0105)) - 1.0) * 0.0105;
+    col = mix(col, lin(vec3(0.95, 0.50, 0.50)) * lit, smoothstep(px, -px, nose) * front);
+    // Big dark button eyes with a glow of colour low down.
+    vec2 g = vec2(u - 0.098, q.y + 0.004);
+    float ry = mix(0.0425, 0.0045, uBlink), rx = 0.0335;
+    float eye = (length(g / vec2(rx, ry)) - 1.0) * min(rx, ry);
+    vec3 glow = uOwner > 0.0 ? lin(vec3(0.42, 0.62, 0.30)) : lin(vec3(0.95, 0.66, 0.20));
+    vec3 ball = mix(ink * 0.5, glow, smoothstep(0.030, 0.012, length((g - vec2(0.0, -0.026)) * vec2(0.85, 1.35))) * 0.85 * (1.0 - uBlink));
+    vec2 hl = vec2(q.x - sign(q.x) * 0.098, q.y + 0.004);
+    ball += (1.0 - uBlink) * smoothstep(0.0105, 0.0080, length(hl - vec2(-0.008, 0.015)));
+    ball += (1.0 - uBlink) * 0.7 * smoothstep(0.0055, 0.0035, length(hl - vec2(0.011, -0.006)));
+    col = mix(col, ball, smoothstep(px, -px, eye) * front);
   }
   outColor = vec4(finish(col), 1.0);
 }`;

@@ -24,10 +24,10 @@ async function shot(file, size, opts, cats) {
 }
 const cam = (halfWidth, targetY, elevation = 0.55) => ({ elevation, fov: 0.3, halfWidth: halfWidth * 1.17, targetY: targetY * 1.15, targetZ: 0 });
 for (const o of [0, 1]) {
-  await shot(`assets/cats/kitten${o}.png`, 240, { bg: '#F4F1E2', grid: false, cutout: true, camera: cam(0.48, 0.4) }, [[o, 'kitten', -0.03, 0, 0.12]]);
-  await shot(`assets/cats/cat${o}.png`, 300, { bg: '#F4F1E2', grid: false, cutout: true, camera: cam(0.6, 0.55) }, [[o, 'cat', -0.03, 0, 0.12]]);
+  await shot(`assets/cats/kitten${o}.png`, 240, { bg: '#F4F1E2', grid: false, cutout: true, camera: cam(0.5, 0.34) }, [[o, 'kitten', 0, 0, 0.5]]);
+  await shot(`assets/cats/cat${o}.png`, 300, { bg: '#F4F1E2', grid: false, cutout: true, camera: cam(0.56, 0.45) }, [[o, 'cat', -0.03, 0, 0.12]]);
 }
-await shot('assets/icon.png', 1024, { bg: '#A9DCC6', grid: false, camera: cam(0.43, 0.75, 0.42) }, [[0, 'cat', -0.03, 0, 0.1]]);
-await shot('assets/splash-icon.png', 600, { bg: '#A9DCC6', grid: false, cutout: true, camera: cam(0.67, 0.57) }, [[0, 'cat', -0.03, 0, 0.12]]);
-await shot('assets/favicon.png', 64, { bg: '#A9DCC6', grid: false, camera: cam(0.4, 0.75, 0.42) }, [[0, 'cat', -0.03, 0, 0]]);
+await shot('assets/icon.png', 1024, { bg: '#A9DCC6', grid: false, camera: cam(0.44, 0.62, 0.42) }, [[0, 'cat', -0.03, 0, 0.1]]);
+await shot('assets/splash-icon.png', 600, { bg: '#A9DCC6', grid: false, cutout: true, camera: cam(0.62, 0.46) }, [[0, 'cat', -0.03, 0, 0.12]]);
+await shot('assets/favicon.png', 64, { bg: '#A9DCC6', grid: false, camera: cam(0.4, 0.62, 0.42) }, [[0, 'cat', -0.03, 0, 0]]);
 await b.close();

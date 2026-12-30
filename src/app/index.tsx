@@ -54,8 +54,8 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
   const scene = useRef<JellyScene | null>(null);
   const onReady = useCallback((s: JellyScene) => {
     scene.current = s;
-    s.add('a', { owner: 0, kind: 'cat' }, -0.46, 0.05, { yaw: 0.22, y: 1.6, mode: 'drop' });
-    s.add('b', { owner: 1, kind: 'kitten' }, 0.42, 0.28, { yaw: -0.2, y: 2.6, mode: 'drop' });
+    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.2, y: 1.6, mode: 'drop' });
+    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.5, y: 2.6, mode: 'drop' });
   }, []);
 
   // Poke whichever cat is under the finger.
@@ -75,7 +75,7 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
         style={StyleSheet.absoluteFill}
         onTouchStart={(e) => poke(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
         <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
-          camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.32, targetY: 0.76, targetZ: 0 }} />
+          camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.25, targetY: 0.72, targetZ: 0 }} />
       </View>
       <View style={{ padding: 22 }} pointerEvents="none">
         <Txt v="hero" c={color.pandan}>{GAME_NAME}</Txt>

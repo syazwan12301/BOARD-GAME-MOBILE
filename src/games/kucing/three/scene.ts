@@ -17,7 +17,7 @@ export type Camera = { elevation: number; fov: number; halfWidth: number; target
 export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
 export const BOARD_CAMERA: Camera = { elevation: 1.03, fov: 0.3, halfWidth: 3.44, targetY: 0.12, targetZ: -0.06 };
 
-const SIZE = { kitten: 1.32, cat: 1.26 } as const;
+const SIZE = { kitten: 1.13, cat: 1.18 } as const;
 type V3 = [number, number, number];
 type Mesh = { vao: WebGLVertexArrayObject; n: number };
 type Prog = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
@@ -121,7 +121,7 @@ export class JellyScene {
   add(id: string, look: Look, x: number, z: number, init: Partial<Body> = {}): Body {
     const b: Body = {
       id, ...look, x, y: 0, z, vx: 0, vy: 0, vz: 0, tx: x, tz: z, bx: 0, bz: 0, bvx: 0, bvz: 0, sy: 1, vsy: 0, jig: 0,
-      scale: 1, vs: 0, goal: 1, yaw: 0, seed: Math.random() * 40, mode: 'rest', age: 0, blink: 1 + Math.random() * 4, dead: false, ...init,
+      scale: 1, vs: 0, goal: 1, yaw: look.kind === 'kitten' ? 0.5 : 0.12, seed: Math.random() * 40, mode: 'rest', age: 0, blink: 1 + Math.random() * 4, dead: false, ...init,
     };
     this.bodies.set(id, b);
     return b;

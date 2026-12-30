@@ -28,8 +28,8 @@ await p.evaluate(() => {
 await p.screenshot({ path: `${out}/j2.png` });
 await p.evaluate(() => {
   const gl = document.getElementById('c').getContext('webgl2');
-  s = new S.JellyScene(gl, { bg: '#A9DCC6', grid: false, camera: { elevation: 0.5, fov: 0.3, halfWidth: 0.95, targetY: 0.5, targetZ: 0 } });
-  s.add('a', { owner: 0, kind: 'cat' }, -0.52, 0, { yaw: 0.2 }); s.add('b', { owner: 1, kind: 'kitten' }, 0.45, 0.15, { yaw: -0.2 });
+  s = new S.JellyScene(gl, { bg: '#A9DCC6', grid: false, camera: { elevation: 0.5, fov: 0.3, halfWidth: 1.05, targetY: 0.5, targetZ: 0 } });
+  s.add('a', { owner: 0, kind: 'cat' }, -0.52, 0, { yaw: 0.2 }); s.add('b', { owner: 1, kind: 'kitten' }, 0.45, 0.15, { yaw: 0.6 });
   s.step(0.05); s.render();
 });
 await p.screenshot({ path: `${out}/j3.png` });

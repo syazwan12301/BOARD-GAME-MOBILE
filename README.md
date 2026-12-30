@@ -28,7 +28,7 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | --- | --- |
 | `docs/RULES.md` | Game rules |
 | `src/games/kucing/engine.ts`, `ai.ts` | Rules and bot, pure TypeScript |
-| `src/games/kucing/three/` | Real-time 3D: soft-body physics, layered fur shader, baked meshes |
+| `src/games/kucing/three/` | Real-time 3D: soft-body physics, short plush coat shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/bake-cats.mjs` | Rebuilds the cat meshes |

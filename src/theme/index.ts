@@ -1,10 +1,10 @@
 /** Papan design tokens. A bright kuih counter: jade, milk glaze, and two cats' coats. */
 export const color = {
-  table: '#E6F3EB', // app background
+  table: '#D2ECDD', // app background
   ink: '#0E3B31', // text and line art
   inkSoft: '#48695F',
   paper: '#FCFBF5',
-  line: '#C3DCCF',
+  line: '#BFDDCD',
   jade: '#A9DCC6', // game table
   pandan: '#0B5A47',
   mango: '#FFA81F', // player 0
@@ -17,6 +17,12 @@ export const color = {
   blush: '#F7C6C4',
   lilac: '#D5CDEB',
   clay: '#EFC3A0',
+  salmon: '#FFAA9C', // fish: the second choice
+  salmonDark: '#EF7F72',
+  box: '#E3B27A', // cardboard
+  boxLip: '#F0C993',
+  boxIn: '#8C5C34',
+  bell: '#FFD34D',
 } as const;
 
 export const font = {

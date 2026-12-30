@@ -40,6 +40,8 @@ export class JellyScene {
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16);
   private bg: V3; private w = 0; private h = 0;
 
+  setMarks(marks: JellyScene['marks']) { this.marks = marks; }
+
   constructor(gl: GL, private opts: { bg: string; grid: boolean; camera?: Camera; cutout?: boolean }) {
     this.gl = gl;
     this.bg = linear(opts.bg);

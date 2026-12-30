@@ -102,7 +102,7 @@ export function Board({ width, height, state, view, placing, onPlace, onPick, ma
   useEffect(() => {
     if (!scene) return;
     const cells = marked?.length ? marked : showing !== null ? [showing] : target !== null && placing ? [target] : [];
-    const set = (amp: number) => { scene.marks = cells.map((c) => ({ x: colOf(c) - 2.5, z: rowOf(c) - 2.5, owner: state.turn, amp })); };
+    const set = (amp: number) => scene.setMarks(cells.map((c) => ({ x: colOf(c) - 2.5, z: rowOf(c) - 2.5, owner: state.turn, amp })));
     set(1);
     if (target === null || showing !== null || !cells.length) return;
     const t0 = Date.now();

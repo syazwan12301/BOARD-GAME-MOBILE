@@ -19,11 +19,20 @@ vec3 lin(vec3 c) { return c * c; }
 vec3 sideTint(float owner) { return owner > 0.0 ? vec3(1.0, 0.40, 0.03) : vec3(0.09, 0.12, 0.19); }
 float rrect(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 
+/** The tray's outline: a rounded square with a pair of cat ears on its far edge. */
+float ear(vec2 p) {
+  p.x = abs(p.x);
+  vec2 a = vec2(2.42, -2.95), ba = vec2(2.72, -3.98) - a, pa = p - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - mix(0.80, 0.17, h);
+}
+float tray(vec2 p) { return min(rrect(p, vec2(3.36), 0.62), ear(p)); }
+
 /** Colour of whatever lies on y = 0. */
 vec3 groundAt(vec2 p) {
   vec3 col = uBg;
   if (uGrid > 0.5) {
-    col = lin(vec3(0.985, 0.975, 0.94));
+    col = mix(lin(vec3(1.0, 0.72, 0.68)), lin(vec3(0.985, 0.975, 0.94)), smoothstep(-0.215, -0.20, max(ear(p), p.y + 3.30)));
     if (max(abs(p.x), abs(p.y)) < 3.0) {
       vec2 id = floor(p), f = p - id - 0.5;
       float odd = mod(id.x + id.y, 2.0);
@@ -69,7 +78,7 @@ uniform vec3 uRight, uUp, uFwd;
 uniform vec2 uTan;
 const float H = 0.20;                      // half thickness of the tray
 float slab(vec3 p) {
-  float d = rrect(p.xz, vec2(3.36), 0.62) + 0.10;
+  float d = tray(p.xz) + 0.10;
   vec2 w = vec2(d, abs(p.y + H) - H + 0.10);
   return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.10;
 }
@@ -81,7 +90,7 @@ void main() {
     col = groundAt(top.xz);
     hit = top;
   } else if (rd.y < 0.0) {
-    float inner = rrect(top.xz, vec2(3.36), 0.62);
+    float inner = tray(top.xz);
     if (inner < -0.10) {
       hit = top;
       col = groundAt(top.xz);
@@ -97,7 +106,7 @@ void main() {
         col += 0.35 * smoothstep(0.75, 1.0, dot(reflect(rd, n), SUN));
       } else {
         vec3 fl = uEye + rd * ((-0.62 - uEye.y) / rd.y); hit = fl;
-        float d = rrect(fl.xz - vec2(0.14, 0.10), vec2(3.36), 0.7);
+        float d = tray(fl.xz - vec2(0.14, 0.10));
         col = uBg * mix(0.50, 1.0, smoothstep(-0.30, 0.55, d));
       }
     }

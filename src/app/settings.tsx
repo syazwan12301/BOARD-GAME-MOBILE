@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
-import { Switch, View } from 'react-native';
-import { Button } from '../components/Button';
+import { View } from 'react-native';
+import { CatButton } from '../components/Button';
+import { Toggle } from '../components/Toggle';
 import { Txt } from '../components/Txt';
+import { Wobble } from '../components/Wobble';
 import { play } from '../lib/feedback';
 import { setStore, useStore } from '../lib/store';
-import { color } from '../theme';
+import { color, font } from '../theme';
 
 export default function Settings() {
   const { sound, haptics } = useStore();
@@ -13,15 +15,15 @@ export default function Settings() {
     { label: 'Vibration', value: haptics, set: (v: boolean) => { setStore({ haptics: v }); if (v) play('drop'); } },
   ];
   return (
-    <View style={{ padding: 24, paddingTop: 32, paddingBottom: 40, gap: 6, backgroundColor: color.paper, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
-      <Txt v="title" c={color.pandan} style={{ marginBottom: 8 }}>Settings</Txt>
+    <View style={{ padding: 24, paddingTop: 34, paddingBottom: 40, gap: 10, backgroundColor: color.paper, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+      <Wobble text="Settings" size={38} c={color.pandan} style={{ marginBottom: 6 }} />
       {rows.map((r) => (
-        <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }}>
-          <Txt v="heading">{r.label}</Txt>
-          <Switch accessibilityLabel={r.label} value={r.value} onValueChange={r.set} trackColor={{ true: color.pandan, false: color.line }} thumbColor="#fff" />
+        <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 64 }}>
+          <Txt style={{ fontFamily: font.display, fontSize: 24, lineHeight: 32 }}>{r.label}</Txt>
+          <Toggle label={r.label} value={r.value} onChange={r.set} />
         </View>
       ))}
-      <Button kind="deep" title="Done" onPress={() => router.back()} style={{ marginTop: 16 }} />
+      <CatButton coat="tompok" title="Done" onPress={() => router.back()} style={{ marginTop: 10 }} />
     </View>
   );
 }

@@ -2,55 +2,64 @@ import { router } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../components/Button';
-import { IconButton } from '../components/IconButton';
+import Svg, { Path } from 'react-native-svg';
+import { CatButton, FishButton } from '../components/Button';
+import { PawButton } from '../components/PawButton';
 import { Txt } from '../components/Txt';
+import { Wobble } from '../components/Wobble';
 import type { JellyScene } from '../games/kucing/three/scene';
 import { JellyView } from '../games/kucing/ui/JellyView';
 import { GAME_NAME } from '../games/kucing/name';
 import { comingSoon } from '../home/games';
+import { MysteryBox } from '../home/MysteryBox';
 import { play } from '../lib/feedback';
 import { useStore } from '../lib/store';
-import { color, radius } from '../theme';
+import { color } from '../theme';
 
-const GAP = 14;
+const GAP = 10;
 
 export default function Home() {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { saved } = useStore();
-  const page = Math.min(width, 860) - 40;
+  const page = Math.min(width, 860) - 28;
   const cols = page > 560 ? 3 : 2;
   const tile = (page - GAP * (cols - 1)) / cols;
+  const resume = !!saved;
 
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingTop: inset.top + 8, paddingBottom: inset.bottom + 32, alignItems: 'center' }}
-      style={{ backgroundColor: color.table }}>
-      <View style={{ width: page }}>
-        <View style={styles.header}>
-          <Txt v="title" c={color.pandan} accessibilityRole="header">Papan</Txt>
-          <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+    <ScrollView style={{ backgroundColor: color.table }} showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: inset.bottom + 32, alignItems: 'center' }}>
+      {/* Pulling down shows more table, not a gap */}
+      <View style={{ position: 'absolute', top: -600, height: 600, left: 0, right: 0, backgroundColor: color.jade }} />
+      <View style={{ width: '100%', backgroundColor: color.jade, paddingTop: inset.top + 6, alignItems: 'center' }}>
+        <View style={[styles.header, { width: page }]}>
+          <Wobble text="Papan" size={30} c={color.pandan} />
+          <PawButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
         </View>
+        <Wobble text={GAME_NAME} size={Math.min(78, page * 0.195)} c={color.paper} shade={color.pandan} style={{ width: page, justifyContent: 'center' }} />
+        <Txt style={{ textAlign: 'center', marginTop: 8 }}>Drop a cat. Everyone nearby wobbles away.</Txt>
+        <Stage width={Math.min(width, 560)} />
+      </View>
+      <Svg width="100%" height={46} viewBox="0 0 400 46" preserveAspectRatio="none" style={{ marginTop: -1 }}>
+        <Path d="M0 0h400v14c-40 22-72 26-112 14S208 6 160 22 50 50 0 22Z" fill={color.jade} />
+      </Svg>
+      <View style={{ width: Math.min(page, 440), marginTop: -92, gap: 8 }}>
+        <CatButton big title={resume ? 'Continue' : 'Play'} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />
+        {resume && <FishButton title="New game" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/kucing')} />}
+      </View>
 
-        <View style={styles.grid}>
-          <Featured width={page} resume={!!saved} />
-          <Txt v="heading" style={{ width: page, marginTop: 14 }} accessibilityRole="header">More games coming soon</Txt>
-          {comingSoon.map(({ id, title, tint, Art }) => (
-            <View key={id} accessible accessibilityLabel={`${title}, coming soon`}
-              style={[styles.tile, { width: tile, backgroundColor: tint }]}>
-              <View style={{ height: tile * 0.76 }}><Art width="100%" height="100%" /></View>
-              <View style={styles.caption}><Txt v="label" numberOfLines={2}>{title}</Txt></View>
-            </View>
-          ))}
-        </View>
+      <Wobble text="More games coming soon" size={27} c={color.pandan} style={{ width: page, marginTop: 26, marginBottom: 12 }} />
+      <View style={[styles.grid, { width: page }]}>
+        {comingSoon.map((g, i) => <MysteryBox key={g.id} game={g} width={tile} index={i} />)}
       </View>
     </ScrollView>
   );
 }
 
-function Featured({ width, resume }: { width: number; resume: boolean }) {
-  const height = Math.min(470, width * 1.16);
+/** The two 3D cats, sitting right on the page. Poke them. */
+function Stage({ width }: { width: number }) {
+  const height = width * 0.86;
   const scene = useRef<JellyScene | null>(null);
   const onReady = useCallback((s: JellyScene) => {
     scene.current = s;
@@ -62,7 +71,7 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
   const poke = (x: number, y: number) => {
     const s = scene.current;
     if (!s) return;
-    const p = s.pick(x / width, y / height + 0.08);
+    const p = s.pick(x / width, y / height);
     let best: [number, string] = [0.62, ''];
     for (const b of s.bodies.values()) { const d = Math.hypot(b.x - p.x, (b.z - p.z) * 0.6); if (d < best[0]) best = [d, b.id]; }
     const b = s.bodies.get(best[1]);
@@ -70,30 +79,15 @@ function Featured({ width, resume }: { width: number; resume: boolean }) {
   };
 
   return (
-    <View style={[styles.featured, { width, height }]}>
-      <View accessible accessibilityRole="image" accessibilityLabel="Two cats: Oyen, a ginger tabby, and Tompok, a black and white kitten"
-        style={StyleSheet.absoluteFill}
-        onTouchStart={(e) => poke(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
-        <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
-          camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.25, targetY: 0.72, targetZ: 0 }} />
-      </View>
-      <View style={{ padding: 22 }} pointerEvents="none">
-        <Txt v="hero" c={color.pandan}>{GAME_NAME}</Txt>
-        <Txt c={color.ink}>Drop a cat. Everyone nearby wobbles away.</Txt>
-      </View>
-      <View style={styles.cta}>
-        <Button title={resume ? 'Continue' : 'Play'} style={{ flex: 1 }} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />
-        {resume && <Button kind="plain" title="New game" style={{ flex: 1 }} onPress={() => router.push('/kucing')} />}
-      </View>
+    <View accessible accessibilityRole="image" accessibilityLabel="Two cats: Oyen, a ginger tabby, and Tompok, a black and white kitten"
+      style={{ width, height }} onTouchStart={(e) => poke(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
+      <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
+        camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.18, targetY: 0.4, targetZ: 0 }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, marginBottom: 6 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  featured: { borderRadius: radius.l + 4, overflow: 'hidden', backgroundColor: color.jade },
-  cta: { position: 'absolute', left: 16, right: 16, bottom: 16, flexDirection: 'row', gap: 10 },
-  tile: { borderRadius: radius.m, overflow: 'hidden' },
-  caption: { backgroundColor: color.paper, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 60 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: 6 },
 });

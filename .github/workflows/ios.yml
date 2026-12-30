@@ -1,0 +1,83 @@
+# Builds an unsigned IPA (sign it with your own Apple ID when you install it)
+# and checks that the same code opens in an iPhone simulator.
+name: iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/focused-davinci-ifglwi']
+    paths-ignore: ['**.md', 'docs/**']
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ipa, sdk: iphoneos, dest: 'generic/platform=iOS', arch: arm64 }
+          - { name: simulator, sdk: iphonesimulator, dest: 'generic/platform=iOS Simulator', arch: arm64 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: xcodebuild -version && xcodebuild -showsdks | grep -i ios
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Compile
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Papan.xcworkspace -scheme Papan -configuration Release \
+            -sdk ${{ matrix.sdk }} -destination '${{ matrix.dest }}' -derivedDataPath build \
+            ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO build > build.log 2>&1 \
+            || { grep -nE "error:|fatal|BUILD FAILED" build.log | head -40; tail -60 build.log; exit 1; }
+          tail -3 build.log
+
+      - name: Package IPA
+        if: matrix.name == 'ipa'
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Papan.app
+          test -s "$APP/main.jsbundle"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :DTSDKName' -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          lipo -info "$APP/Papan"
+          mkdir -p out/Payload && cp -R "$APP" out/Payload/
+          (cd out && zip -qry KucingJeli-unsigned.ipa Payload)
+          ls -lh out/*.ipa
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'ipa'
+        with: { name: KucingJeli-unsigned-ipa, path: out/KucingJeli-unsigned.ipa, if-no-files-found: error }
+
+      - name: Open it in a simulator
+        if: matrix.name == 'simulator'
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Release-iphonesimulator/Papan.app
+          mkdir -p shots
+          PID=$(xcrun simctl launch "$ID" com.syazwan.papan | awk '{print $2}')
+          sleep 25; xcrun simctl io "$ID" screenshot shots/home.png
+          ps -p "$PID" > /dev/null || { echo '::error::The app quit after launch'; find ~/Library/Logs/DiagnosticReports -name 'Papan*' -exec head -c 6000 {} \;; exit 1; }
+          for r in kucing kucing/learn kucing/play; do
+            xcrun simctl openurl "$ID" "papan:///$r" || true
+            sleep 9; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"
+          done
+          ps -p "$PID" > /dev/null || { echo '::error::The app quit while changing screens'; exit 1; }
+          xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "Papan"' --style compact 2>/dev/null | grep -iE "jelly|javascript|exception|shader" | head -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.name == 'simulator'
+        with: { name: simulator-screenshots, path: shots, if-no-files-found: ignore }

@@ -1,3 +1,4 @@
+import { axes, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import raw from './meshes.json';
 import { catFrag, catVert, groundFrag, groundVert, LAYERS } from './shaders';
 
@@ -18,7 +19,6 @@ export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
 export const BOARD_CAMERA: Camera = { elevation: 0.86, fov: 0.3, halfWidth: 3.44, targetY: 0.12, targetZ: -0.06 };
 
 const SIZE = { kitten: 1.08, cat: 1.1 } as const;
-type V3 = [number, number, number];
 type Mesh = { vao: WebGLVertexArrayObject; n: number };
 type Setter = '1f' | '2f' | '3f' | '4f' | '1i' | '4fv' | 'Matrix4fv';
 type Prog = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
@@ -37,7 +37,7 @@ export class JellyScene {
   private wave = { x: 0, z: 0, t: 9, amp: 0 };
   private time = 0;
   private gl: GL; private ground: Prog; private jelly: Prog; private quad: WebGLVertexArrayObject; private mesh: Record<string, Mesh> = {};
-  private eye: V3 = [0, 1, 1]; private right: V3 = [1, 0, 0]; private up: V3 = [0, 1, 0]; private fwd: V3 = [0, 0, -1];
+  private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); view: Orbit;
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16);
   private bg: V3; private w = 0; private h = 0;
 
@@ -45,6 +45,7 @@ export class JellyScene {
 
   constructor(gl: GL, private opts: { bg: string; grid: boolean; camera?: Camera; cutout?: boolean }) {
     this.gl = gl;
+    this.view = new Orbit((opts.camera ?? BOARD_CAMERA).elevation, 3);
     this.bg = linear(opts.bg);
     this.ground = this.program(groundVert, groundFrag);
     this.jelly = this.program(catVert, catFrag);
@@ -96,39 +97,31 @@ export class JellyScene {
     };
   }
 
-  /** Pull the camera back until `halfWidth` fits at the near edge, whatever the aspect ratio. */
-  resize(w: number, h: number) {
-    if (!w || !h) return;
-    this.w = w; this.h = h;
-    const c = this.opts.camera ?? BOARD_CAMERA;
-    const ty = Math.tan(c.fov / 2), tx = (ty * w) / h;
-    const se = Math.sin(c.elevation), ce = Math.cos(c.elevation);
-    const near = this.opts.grid ? 3.36 : 0;
-    const dist = Math.max(c.halfWidth / tx + near * ce, this.opts.grid ? (4.05 * se) / ty : 0);
-    this.eye = [0, c.targetY + se * dist, c.targetZ + ce * dist];
-    this.fwd = [0, -se, -ce]; this.right = [1, 0, 0]; this.up = [0, ce, -se];
-    this.tan = [tx, ty];
-    const n = 1, f = 80, [ex, ey, ez] = this.eye;
-    const view = [
-      this.right[0], this.up[0], -this.fwd[0], 0, this.right[1], this.up[1], -this.fwd[1], 0, this.right[2], this.up[2], -this.fwd[2], 0,
-      -(this.right[0] * ex + this.right[1] * ey + this.right[2] * ez), -(this.up[0] * ex + this.up[1] * ey + this.up[2] * ez), this.fwd[0] * ex + this.fwd[1] * ey + this.fwd[2] * ez, 1];
-    const proj = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += proj[k * 4 + j] * view[i * 4 + k]; this.vp[i * 4 + j] = s; }
+  resize(w: number, h: number) { if (w && h) { this.w = w; this.h = h; this.reframe(); } }
+
+  /** Pull the camera back until `halfWidth` fits at the near edge, whatever the aspect ratio, then add what the player did. */
+  reframe() {
+    const c = this.opts.camera ?? BOARD_CAMERA, v = this.view, { grid } = this.opts;
+    const ty = Math.tan(c.fov / 2), tx = (ty * this.w) / this.h;
+    this.look = axes(v.yaw, c.elevation + v.tilt); this.tan = [tx, ty];
+    const near = grid ? 3.36 : 0;
+    let dist = Math.max(c.halfWidth / tx + near * Math.cos(c.elevation), grid ? (4.05 * Math.sin(c.elevation)) / ty : 0);
+    if (grid && (v.yaw || v.tilt)) { // corners stick out once the tray is turned
+      const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]): V3[] => [[a * 3.36, 0, b * 3.36], [a * 2.6, 1.3, b * 2.6]]), aim: V3 = [0, c.targetY, 0];
+      dist *= reach(pts, aim, this.look, this.tan) / reach(pts, aim, axes(0, c.elevation), this.tan);
+    }
+    dist /= v.zoom;
+    const { fwd } = this.look;
+    this.eye = [v.x - fwd[0] * dist, c.targetY - fwd[1] * dist, c.targetZ + v.z - fwd[2] * dist];
+    viewProjection(this.vp, this.eye, this.look, this.tan, 1, 80);
   }
+  matrix() { return Array.from(this.vp); }
 
   /** Where a touch (0..1 across the view) lands on the tray surface. */
-  pick(u: number, v: number): { x: number; z: number } {
-    const a = (u * 2 - 1) * this.tan[0], b = (1 - v * 2) * this.tan[1];
-    const d = [0, 1, 2].map((i) => this.fwd[i] + this.right[i] * a + this.up[i] * b);
-    const t = -this.eye[1] / Math.min(d[1], -1e-4);
-    return { x: this.eye[0] + d[0] * t, z: this.eye[2] + d[2] * t };
-  }
+  pick(u: number, v: number) { return onGround(u, v, this.eye, this.look, this.tan); }
 
   /** Inverse of pick: where a point on the tray appears, 0..1 across the view. */
-  project(x: number, z: number): { u: number; v: number } {
-    const m = this.vp, w = m[3] * x + m[11] * z + m[15];
-    return { u: ((m[0] * x + m[8] * z + m[12]) / w + 1) / 2, v: (1 - (m[1] * x + m[9] * z + m[13]) / w) / 2 };
-  }
+  project(x: number, z: number) { return onScreen(this.vp, x, 0, z); }
 
   add(id: string, look: Look, x: number, z: number, init: Partial<Body> = {}): Body {
     const b: Body = {
@@ -148,6 +141,7 @@ export class JellyScene {
   poke(b: Body, dx = 0, dz = 0) { b.vsy -= 5; b.jig = Math.min(1.4, b.jig + 0.9); b.bvx += dx * 9; b.bvz += dz * 9; b.blink = 0.0; }
 
   step(dtReal: number) {
+    if (this.view.homing) { this.view.step(Math.min(dtReal, 1 / 20)); this.reframe(); }
     const total = Math.min(dtReal, 1 / 20), n = Math.max(1, Math.ceil(total / (1 / 120)));
     for (let i = 0; i < n; i++) this.sub(total / n);
   }
@@ -230,7 +224,7 @@ export class JellyScene {
     const g = this.ground;
     gl.useProgram(g.p);
     gl.disable(gl.CULL_FACE);
-    g.set('3f', 'uRight', ...this.right); g.set('3f', 'uUp', ...this.up); g.set('3f', 'uFwd', ...this.fwd);
+    g.set('3f', 'uRight', ...this.look.right); g.set('3f', 'uUp', ...this.look.up); g.set('3f', 'uFwd', ...this.look.fwd);
     g.set('2f', 'uTan', ...this.tan);
     gl.bindVertexArray(this.quad);
     if (!this.opts.cutout) gl.drawArrays(gl.TRIANGLES, 0, 3);

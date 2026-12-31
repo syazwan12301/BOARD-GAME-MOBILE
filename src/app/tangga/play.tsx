@@ -140,7 +140,6 @@ export default function Play() {
   const w = Math.min(width, 700), pad = 16, sheetW = Math.min(w, 560) - 32;
   const left = draft ? { block: me.hand.block - draft.cost.block, bridge: me.hand.bridge - draft.cost.bridge, tall: me.hand.tall - draft.cost.tall } : me.hand;
   const counter = person && !over && (state.phase === 'shop' || state.phase === 'collect');
-  const focus = useMemo(() => (draft ? draft.end : null), [draft]);
   const tableH = Math.max(260, height - inset.top - inset.bottom - 66 - (over ? 300 : 214));
 
   return (
@@ -162,7 +161,7 @@ export default function Play() {
       </View>
 
       <View style={{ flex: 1, justifyContent: 'center' }}>
-        <Table width={width} height={tableH} state={state} draft={draft?.pieces ?? NONE} markers={markers} focus={focus} />
+        <Table width={width} height={tableH} state={state} draft={draft?.pieces ?? NONE} markers={markers} />
         {state.ending && !over && <View style={styles.last} pointerEvents="none"><Txt v="label" c={color.paper}>Last round</Txt></View>}
       </View>
 

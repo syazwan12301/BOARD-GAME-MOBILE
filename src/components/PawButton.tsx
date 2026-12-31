@@ -9,6 +9,7 @@ const glyphs = {
   up: 'M12 19V6M6 12l6-6 6 6',
   down: 'M12 5v13M6 12l6 6 6-6',
   cards: 'M5 9l9-3 3 11-9 3ZM15 6l5 2-3 9',
+  centre: 'M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4M12 12h0',
   close: 'M7 7l10 10M17 7L7 17',
 } as const;
 

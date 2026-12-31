@@ -1,10 +1,10 @@
 import { DX, DZ, FLOWERS_EACH, gridOf, MAPS, N, SPAN } from '../engine';
+import { axes, dot, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
 import type { Piece, Spot, Tower } from '../types';
 import raw from './meshes.json';
 import { groundFrag, groundVert, pieceFrag, pieceVert } from './shaders';
 
-type V3 = [number, number, number];
 type Setter = '1f' | '2f' | '3f' | '4fv' | '1i' | 'Matrix4fv';
 type Prog = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
 type MeshName = keyof typeof raw;
@@ -25,18 +25,20 @@ const world = (s: Spot): V3 => [s.x - MID, s.y * LEVEL, s.z - MID];
 /** The tray, the tower on it and its three visitors. Knows where things stand, not whose turn it is. */
 export class TowerScene {
   onLand?: (k: Piece['k']) => void;
-  yaw = 0.1; zoom = 1;
+  /** The board's own best angle. What the player does goes in `view`. */
+  yaw = 0.1; view: Orbit;
   private items = new Map<string, Item>(); private crumbs: Crumb[] = [];
   private guest: Record<'lotong' | 'frog' | 'butterfly', Guest>;
   private time = 0; private calm = false;
   private gl: GL; private ground: Prog; private piece: Prog; private quad: WebGLVertexArrayObject; private mesh = {} as Record<MeshName, Mesh>;
   private tex: WebGLTexture; private solid = new Uint8Array(W * ACROSS * W * DOWN * 4); private stale = true;
-  private eye: V3 = [0, 1, 1]; private right: V3 = [1, 0, 0]; private up: V3 = [0, 1, 0]; private fwd: V3 = [0, 0, -1];
+  private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private elevation: number;
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private aspect = 0;
-  private dist = 0; private aim: V3 = [0, 1, 0]; private focus: V3 | null = null; private bg: V3; private ground8 = new Float32Array(64); private left = [0, 0, 0];
+  private dist = 0; private rise = 0; private bg: V3; private ground8 = new Float32Array(64); private left = [0, 0, 0];
 
   constructor(gl: GL, private opts: { bg: string; elevation?: number; cutout?: boolean }) {
     this.gl = gl; this.bg = linear(opts.bg);
+    this.elevation = opts.elevation ?? 1.02; this.view = new Orbit(this.elevation, SIDE);
     this.ground = this.program(groundVert, groundFrag); this.piece = this.program(pieceVert, pieceFrag);
     this.quad = gl.createVertexArray()!;
     gl.bindVertexArray(this.quad);
@@ -119,55 +121,41 @@ export class TowerScene {
     const t = g.t * g.t * (3 - 2 * g.t), up = Math.max(1.6, Math.abs(g.at[1] - g.from[1]) * 0.6 + 1.6);
     return [0, 1, 2].map((i) => g.from[i] + (g.at[i] - g.from[i]) * t + (i === 1 ? Math.sin(Math.PI * t) * up : 0)) as V3;
   }
-  lookAt(s: Spot | null) { this.focus = s && world(s); }
-  turn(by: number) { this.yaw -= by; }
-  pinch(by: number) { this.zoom = Math.max(1, Math.min(3, this.zoom * by)); }
   poke() { const g = this.guest.lotong; g.vsy -= 6; }
 
   resize(w: number, h: number) { if (w && h) { this.w = w; this.h = h; this.aspect = w / h; if (!this.dist) this.frame(1); } }
 
-  /** Back the camera off until the tray, its visitors and the whole tower are in view, easing toward it. */
+  /** Back the camera off until the tray, its visitors and the whole tower are in view, easing toward it. The player's own moves are never eased. */
   private frame(ease: number) {
-    const el = this.opts.elevation ?? 1.02, ty = Math.tan(0.15), tx = ty * this.aspect;
-    const se = Math.sin(el), ce = Math.cos(el), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-    this.fwd = [-sy * ce, -se, -cy * ce]; this.right = [cy, 0, -sy]; this.up = [-sy * se, ce, -cy * se]; this.tan = [tx, ty];
+    const v = this.view, ty = Math.tan(0.15);
+    this.look = axes(this.yaw + v.yaw, this.elevation + v.tilt); this.tan = [ty * this.aspect, ty];
     let peak = 2;
     for (const { p } of this.items.values()) peak = Math.max(peak, (p.y + (p.k === 'tall' ? 3 : 1)) * LEVEL + 1);
     const pts: V3[] = [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]): V3[] => [[a * (SIDE - 0.1), 0, b * (SIDE - 0.1)], [a * 6, peak, b * 6]]);
     if (!this.opts.cutout) pts.push([-7, TABLE, 15.6], [5.6, TABLE, 15.6]);
-    const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     // Centre vertically on what is there, then find the distance every point needs.
-    const ups = pts.map((p) => dot(p, this.up)), midUp = (Math.max(...ups) + Math.min(...ups)) / 2;
-    const home: V3 = [0, midUp / ce, 0];
-    const f = this.focus, pull = f ? 1 - 1 / this.zoom : 0;
-    const want = home.map((v, i) => v + ((f?.[i] ?? 0) - v) * pull) as V3;
-    let need = 0;
-    for (const p of pts) {
-      const r = p.map((v, i) => v - home[i]) as V3, z = dot(r, this.fwd);
-      need = Math.max(need, Math.abs(dot(r, this.right)) / tx - z, Math.abs(dot(r, this.up)) / ty - z);
-    }
-    need = (need * 1.005) / this.zoom;
-    this.dist += (need - this.dist) * ease;
-    this.aim = this.aim.map((v, i) => v + (want[i] - v) * ease) as V3;
-    this.eye = this.aim.map((v, i) => v - this.fwd[i] * this.dist) as V3;
+    const { up, fwd } = this.look, lift = (by: number) => up.map((c) => c * by) as V3;
+    const ups = pts.map((p) => dot(p, up)), rise = (Math.max(...ups) + Math.min(...ups)) / 2;
+    this.dist += (reach(pts, lift(rise), this.look, this.tan) * 1.005 - this.dist) * ease;
+    this.rise += (rise - this.rise) * ease;
+    const aim = lift(this.rise), d = this.dist / v.zoom;
+    this.eye = [aim[0] + v.x - fwd[0] * d, aim[1] - fwd[1] * d, aim[2] + v.z - fwd[2] * d];
     // Tall screens push the camera a long way back, so the depth range travels with it.
-    const n = Math.max(2, this.dist - 45), far = this.dist + 45, { eye, right: R, up: U, fwd: F } = this;
-    const view = [R[0], U[0], -F[0], 0, R[1], U[1], -F[1], 0, R[2], U[2], -F[2], 0, -dot(R, eye), -dot(U, eye), dot(F, eye), 1];
-    const proj = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += proj[k * 4 + j] * view[i * 4 + k]; this.vp[i * 4 + j] = s; }
+    viewProjection(this.vp, this.eye, this.look, this.tan, Math.max(2, d - 45), d + 45);
   }
+  reframe() { this.frame(0); }
+  /** Where a touch (0..1 across the view) lands on the ground. */
+  pick(u: number, v: number) { return onGround(u, v, this.eye, this.look, this.tan); }
   /** For drawing things over the scene on the UI thread. */
   matrix() { return Array.from(this.vp); }
   /** Where a spot appears, 0..1 across the view. */
-  project(s: Spot): { u: number; v: number } {
-    const [x, y, z] = world(s), m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
-    return { u: ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2, v: (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 };
-  }
+  project(s: Spot) { return onScreen(this.vp, ...world(s)); }
 
   step(dtReal: number) {
     const total = Math.min(dtReal, 1 / 20), n = Math.max(1, Math.ceil(total / (1 / 120))), dt = total / n;
     this.calm = true;
     for (let i = 0; i < n; i++) this.sub(dt);
+    this.view.step(total);
     this.frame(1 - Math.exp(-total * 7));
   }
   settled() { return this.calm; }
@@ -237,7 +225,7 @@ export class TowerScene {
     }
     const g = this.ground;
     gl.useProgram(g.p); gl.disable(gl.CULL_FACE);
-    g.set('3f', 'uRight', ...this.right); g.set('3f', 'uUp', ...this.up); g.set('3f', 'uFwd', ...this.fwd);
+    g.set('3f', 'uRight', ...this.look.right); g.set('3f', 'uUp', ...this.look.up); g.set('3f', 'uFwd', ...this.look.fwd);
     g.set('2f', 'uTan', ...this.tan); g.set('4fv', 'uMap[0]', this.ground8);
     gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -260,7 +248,7 @@ export class TowerScene {
       if (!v.shown) continue;
       const [x, y, z] = this.where(v), bob = name === 'butterfly' ? Math.sin(this.time * 2.6) * 0.16 : 0;
       const breathe = 1 + 0.018 * Math.sin(this.time * 2.1), lean = Math.sin(this.time * 1.3) * 0.02;
-      const yaw = this.yaw + (name === 'frog' ? -0.35 : 0.15); // always half turned to whoever is looking
+      const yaw = this.yaw + this.view.yaw + (name === 'frog' ? -0.35 : 0.15); // always half turned to whoever is looking
       this.batch(v.mesh, [x, y + bob, z, v.size, -yaw, v.sy * breathe, lean, 0, 0, 0, 0, 0]);
     }
     if (this.crumbs.length) this.batch('ball', this.crumbs.flatMap((c) => [c.x, c.y, c.z, c.r * 2, 0, 1, 0, 0, 0, 0, 0, 0]), 6);

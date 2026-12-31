@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PawPrint } from '../../../components/Box';
+import { HomeView } from '../../../components/HomeView';
 import { Press } from '../../../components/Press';
 import { play } from '../../../lib/feedback';
 import { SceneView } from '../../../three/SceneView';
+import { useGrip } from '../../../three/useGrip';
 import { color } from '../../../theme';
 import { N } from '../engine';
 import { PEACH } from '../look';
@@ -13,10 +15,10 @@ import { LEVEL, TowerScene } from '../three/scene';
 import type { Piece, Spot, Tower } from '../types';
 
 export type Marker = { id: string; at: Spot; label: string; kind: 'plate' | 'step' | 'join' | 'perch'; tint?: string; onPress: () => void };
-type Props = { width: number; height: number; state: Tower; draft: Piece[]; markers: Marker[]; focus: Spot | null; onSettled?: () => void };
+type Props = { width: number; height: number; state: Tower; draft: Piece[]; markers: Marker[]; onSettled?: () => void };
 
-/** The 3D tray with finger-sized markers floating over it. Drag to walk round it, pinch to lean in. */
-export function Table({ width, height, state, draft, markers, focus, onSettled }: Props) {
+/** The 3D tray with finger-sized markers floating over it. See useGrip for what fingers do. */
+export function Table({ width, height, state, draft, markers, onSettled }: Props) {
   const [scene, setScene] = useState<TowerScene | null>(null);
   const cam = useSharedValue<number[]>([]);
   const fresh = useRef(true), waiting = useRef(false), settled = useRef(onSettled);
@@ -37,31 +39,17 @@ export function Table({ width, height, state, draft, markers, focus, onSettled }
     scene.sync(state, draft, { still: fresh.current });
     fresh.current = false; waiting.current = true;
   }, [scene, state, draft]);
-  useEffect(() => { scene?.lookAt(focus); }, [scene, focus]);
   const perched = state.lotong ? `${state.lotong.x},${state.lotong.y},${state.lotong.z}` : '';
   const seat = useRef(perched);
   useEffect(() => { if (seat.current !== perched) { seat.current = perched; play('hop'); } }, [perched]);
 
-  const drag = useRef({ x: 0, gap: 0 });
-  const read = (e: GestureResponderEvent) => {
-    const t = e.nativeEvent.touches;
-    return { x: t[0]?.pageX ?? e.nativeEvent.pageX, gap: t.length > 1 ? Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) : 0 };
-  };
-  const turn = (e: GestureResponderEvent) => {
-    const now = read(e), was = drag.current;
-    if (scene) {
-      if (now.gap && was.gap) scene.pinch(now.gap / was.gap);
-      else if (!now.gap && !was.gap) scene.turn(((now.x - was.x) / width) * 3.4);
-    }
-    drag.current = now;
-  };
+  const grip = useGrip(scene, width, height);
 
   return (
-    <View style={{ width, height }} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-      onResponderGrant={(e) => { drag.current = read(e); }} onResponderMove={turn}
-      accessibilityLabel="The tower on its tray. Drag to turn it.">
+    <View {...grip.bind} style={{ width, height, overflow: 'hidden' }}>
       <SceneView bg={PEACH} make={(gl) => new TowerScene(gl, { bg: PEACH })} onReady={onReady} onFrame={onFrame} style={StyleSheet.absoluteFill} />
       {scene && markers.map((m, i) => <Floating key={m.id} m={m} i={i} cam={cam} width={width} height={height} />)}
+      {grip.moved && <HomeView onPress={grip.home} />}
     </View>
   );
 }

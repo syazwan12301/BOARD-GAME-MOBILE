@@ -8,7 +8,7 @@ export const lessons: Lesson[] = [
     put: [[14, 1, 'kitten'], [20, 0, 'kitten'], [16, 1, 'kitten']], kind: 'kitten', target: 15 },
   { title: 'Over the edge', body: 'Drop next to a cat on the rim.', after: 'It fell off the tray and went back to its owner.',
     put: [[2, 1, 'kitten'], [13, 0, 'kitten']], kind: 'kitten', target: 8 },
-  { title: 'Stuck tight', body: 'A cat with another right behind it cannot move. Try to push one.', after: 'Two in a row hold each other in place.',
+  { title: 'Stuck tight', body: 'A cat with another right behind it cannot move. Try to push one.', after: 'Two in a row hold each other in place. For a closer look, drag to turn the board, or pinch and slide with two fingers.',
     put: [[15, 1, 'kitten'], [16, 1, 'kitten']], kind: 'kitten', target: 14 },
   { title: 'Kittens respect cats', body: 'A kitten cannot push a cat. Drop a cat here instead.', after: 'Cats push kittens and other cats.',
     put: [[14, 1, 'kitten'], [21, 1, 'cat']], kind: 'cat', target: 15 },

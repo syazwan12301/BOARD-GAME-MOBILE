@@ -16,7 +16,7 @@ import { color } from '../../theme';
 
 const FAINT = '#86BACB'; // paw prints still to come
 const pages: { title: string; body: string; note?: string; coat: CoatName }[] = [
-  { coat: 'oyen', title: 'Pick a spot', body: 'Start your staircase in any empty hole. It must join the palace. The ground is light green, dark green or gold, and that colour matters later.' },
+  { coat: 'oyen', title: 'Pick a spot', body: 'Start your staircase in any empty hole. It must join the palace. The ground is light green, dark green or gold, and that colour matters later.', note: 'Drag to turn the board. With two fingers, pinch to zoom, twist to spin and slide to move it.' },
   { coat: 'tompok', title: 'Build an arch', body: 'An arch covers 4 squares, with a foot at each end. Prop its feet on blocks. A tall block counts as 3. Never stand anything on its middle.' },
   { coat: 'putih', title: 'Climb higher', body: 'Each arch sits higher than the last. Turn corners, but never loop back. Top your last arch with a sprout the colour of the ground you started on.' },
   { coat: 'kelabu', title: 'Go shopping', body: 'Earn 1 credit per arch, plus 1 if your sprout alone is the highest of its colour. Buy cards of that colour or any-colour cards, one per pile. Unspent credits vanish.' },

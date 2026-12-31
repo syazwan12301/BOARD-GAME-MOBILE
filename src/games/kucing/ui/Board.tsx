@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { HomeView } from '../../../components/HomeView';
 import { play } from '../../../lib/feedback';
+import { onScreen } from '../../../three/orbit';
+import { useGrip } from '../../../three/useGrip';
 import { color, playerColor } from '../../../theme';
 import { previewPlace } from '../engine';
 import type { JellyScene } from '../three/scene';
@@ -37,17 +40,25 @@ export function Board({ width, height, state, view, placing, onPlace, onPick, ma
   const active = !!placing || !!onPick;
   const allowed = (c: Cell) => state.board[c] === null && (target === null || target === c);
   const showing = placing && hover !== null && allowed(hover) ? hover : null;
-  const origin = useRef({ x: 0, y: 0 });
 
-  const cellAt = (e: GestureResponderEvent): Cell | null => {
+  const cellAt = (u: number, v: number): Cell | null => {
     if (!scene) return null;
-    const p = scene.pick((e.nativeEvent.pageX - origin.current.x) / width, (e.nativeEvent.pageY - origin.current.y) / height);
+    const p = scene.pick(u, v);
     const c = Math.floor(p.x + 3), r = Math.floor(p.z + 3);
     return c >= 0 && c < 6 && r >= 0 && r < 6 ? r * 6 + c : null;
   };
   const move = (c: Cell | null) => { if (c !== hoverRef.current) { hoverRef.current = c; setHover(c); } };
   const commit = (c: Cell) => { if (placing) { if (allowed(c)) onPlace(c); else play('invalid'); } else onPick?.(c); };
   const release = () => { const c = hoverRef.current; move(null); if (c !== null) commit(c); };
+
+  // Tap a square to drop, or rest on it to preview and slide to aim. Any quicker drag moves the board.
+  const grip = useGrip(scene, width, height, {
+    down: (u, v) => { const c = active ? cellAt(u, v) : null; move(c); return c !== null; },
+    slide: (u, v) => move(active ? cellAt(u, v) : null),
+    up: release,
+    cancel: () => move(null),
+  });
+  const eye = scene ? grip.rest ?? scene.matrix() : null;
 
   // Mirror the playback view into the soft-body scene.
   useEffect(() => {
@@ -111,24 +122,12 @@ export function Board({ width, height, state, view, placing, onPlace, onPick, ma
   }, [scene, marked, showing, target, placing, state.turn]);
 
   return (
-    <View
-      style={{ width, height }}
-      onStartShouldSetResponder={() => active}
-      onMoveShouldSetResponder={() => active}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={(e) => {
-        // Children ignore touches, so locationX/Y is relative to this view.
-        origin.current = { x: e.nativeEvent.pageX - e.nativeEvent.locationX, y: e.nativeEvent.pageY - e.nativeEvent.locationY };
-        move(cellAt(e));
-      }}
-      onResponderMove={(e) => move(cellAt(e))}
-      onResponderRelease={release}
-      onResponderTerminate={() => move(null)}>
-      <JellyView bg={color.jade} grid onReady={onReady} style={StyleSheet.absoluteFill} />
+    <View {...grip.bind} style={{ width, height }}>
+      <JellyView bg={color.jade} grid onReady={onReady} onFrame={grip.onFrame} style={StyleSheet.absoluteFill} />
       {/* VoiceOver: one element per square, roughly over its 3D position */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {scene && state.board.map((p, c) => {
-          const at = scene.project(colOf(c) - 2.5, rowOf(c) - 2.5);
+        {eye && state.board.map((p, c) => {
+          const at = onScreen(eye, colOf(c) - 2.5, 0, rowOf(c) - 2.5);
           return (
           <View key={c} accessible accessibilityRole={active ? 'button' : 'text'}
             accessibilityLabel={`Row ${rowOf(c) + 1}, column ${colOf(c) + 1}, ${p ? `${playerColor[p.owner].name} ${p.kind}` : 'empty'}${marked?.includes(c) ? ', selected' : ''}`}
@@ -138,6 +137,7 @@ export function Board({ width, height, state, view, placing, onPlace, onPick, ma
           );
         })}
       </View>
+      {grip.moved && <HomeView onPress={grip.home} />}
     </View>
   );
 }

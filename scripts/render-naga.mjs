@@ -72,7 +72,7 @@ if (what === 'signs') {
   if (what === 'cards') {
     // Every dragon on clear paper, and the painted cave behind it in each cave's colour.
     const dir = 'assets/naga/dragons'; mkdirSync(dir, { recursive: true });
-    const [size = 352, quality = 0.62] = rest.map(Number), urls = await p.evaluate(({ size, quality }) => { const { c, s } = stage(size * 3, size * 3, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = o.height = size; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; return T.dragons.map((d) => { s.portrait(d.id); x.clearRect(0, 0, size, size); x.drawImage(c, 0, 0, size, size); return o.toDataURL('image/webp', quality); }); }, { size, quality });
+    const [size = 352, quality = 0.5] = rest.map(Number), urls = await p.evaluate(({ size, quality }) => { const { c, s } = stage(size * 3, size * 3, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = o.height = size; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; return T.dragons.map((d) => { s.portrait(d.id); x.clearRect(0, 0, size, size); x.drawImage(c, 0, 0, size, size); return o.toDataURL('image/webp', quality); }); }, { size, quality });
     console.log(`${urls.length} pictures, ${Math.round(urls.reduce((n, u) => n + png(u).length, 0) / 1024)} KB`);
     urls.forEach((u, i) => writeFileSync(`${dir}/${i}.webp`, png(u)));
     writeFileSync('src/games/naga/ui/art.ts', `/** Written by scripts/render-naga.mjs: one picture for every dragon card, in order. */\nexport const art: number[] = [\n${urls.map((_, i) => `  require('../../../../assets/naga/dragons/${i}.webp'),`).join('\n')}\n];\n`);

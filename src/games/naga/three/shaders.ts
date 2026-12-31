@@ -162,7 +162,7 @@ void main() {
       gloss = 0.16; tight = 9.0;
     }
     else if (w < 0.72) { base = mix(trim * 0.70, mix(trim, pale, 0.30), smoothstep(0.35, 1.25, vObj.y) * 0.7); gloss = 0.22; tight = 12.0; }
-    else if (w < 0.775) { base = mix(vec3(0.42, 0.11, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.35, -0.55, N.y)); if (vBody.r > 0.72 && vBody.b < 0.45) base = base.bgr * vec3(0.9, 0.85, 0.8); eye = 1.0; }
+    else if (w < 0.775) { base = mix(vec3(0.42, 0.11, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.35, -0.55, N.y)); if (vBody.r > 0.72 && vBody.b < 0.45) base = vBody.g > 0.5 ? mix(vec3(0.22, 0.010, 0.020), vec3(0.95, 0.16, 0.07), smoothstep(0.35, -0.55, N.y)) : mix(vec3(0.50, 0.17, 0.02), vec3(1.0, 0.78, 0.22), smoothstep(0.35, -0.55, N.y)); eye = 1.0; }
     else if (w < 0.81) { base = vec3(0.010, 0.007, 0.016); eye = 1.0; }
     else if (w < 0.835) { base = vec3(0.060, 0.014, 0.026); gloss = 0.0; }
     else if (w < 0.87) { base = vec3(0.62, 0.10, 0.13); gloss = 0.45; tight = 30.0; }

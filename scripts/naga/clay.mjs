@@ -128,7 +128,8 @@ export class Clay {
     const strips = Array.isArray(paint) ? paint : [[1, paint]]; let from = 0;
     for (const [till, w] of strips) {
       const vs = rows.filter((v) => v >= from - 1e-6 && v <= till + 1e-6), start = id.length;
-      if (vs[0] > from + 1e-6) vs.unshift(from); if (vs[vs.length - 1] < till - 1e-6) vs.push(till);
+      // A band thinner than a row still has its two edges.
+      if (!vs.length || vs[0] > from + 1e-6) vs.unshift(from); if (vs[vs.length - 1] < till - 1e-6) vs.push(till);
       vs.forEach((v) => id.push(Array.from({ length: U + (wrap ? 0 : 1) }, (_, k) => { const u = k / U, p = spot(u, v); let n = norm(u, v >= 1 ? 1 - 4 * e : v || 2 * e); if (len(...n) < 0.5) n = unit(out ? out(p, u, v) : [0, 1, 0]); if (len(...n) < 0.5) n = norm(u, Math.max(0.02, v - 0.02)); if (out && dot(n, out(p, u, v)) < 0) n = n.map((c) => -c); return this.vert([p[0], Math.max(0, p[1]), p[2]], n, typeof w === 'function' ? w(p, u, v) : w, at(p, u, v)); })));
       for (let j = start + 1; j < id.length; j++) for (let k = 0; k < U; k++) { const l = (k + 1) % id[j].length, q = [id[j - 1][k], id[j - 1][l], id[j][l], id[j][k]]; if (bury !== null && this.body && q.every((v) => this.body(this.p[v]) < -0.012)) continue; if (len(...sub(this.p[q[0]], this.p[q[1]])) > 1e-5) this.i.push(q[0], q[1], q[2]); if (len(...sub(this.p[q[2]], this.p[q[3]])) > 1e-5) this.i.push(q[0], q[2], q[3]); }
       from = till;
@@ -136,12 +137,12 @@ export class Clay {
     return this;
   }
   /** A horn, plate, leaf or claw: a shape swept along a curve, `a` wide and `b` thick, its face turned to `up`. */
-  sweep(path, a, b, { up, sides = 7, rings = 7, paint = TRIM, bone, keel = 0, ribs = 0 } = {}) {
+  sweep(path, a, b, { up, sides = 7, rings = 7, paint = TRIM, bone, keel = 0, ribs = 0, start = 0 } = {}) {
     // The frame is carried along the curve, so it never flips where the curve turns.
     const N = 32, way = (t) => unit(sub(curve(path, Math.min(1, t + 0.02)), curve(path, Math.max(0, t - 0.02)))), frames = []; let hold = up;
     for (let k = 0; k <= N; k++) { const d = way(k / N); if (!k) { if (!hold || Math.abs(dot(unit(hold), d)) > 0.94) hold = Math.abs(d[1]) < 0.7 ? [0, 1, 0] : [0, 0, 1]; } const s = unit(cross(hold, d)); hold = cross(d, s); frames.push([s, hold]); }
     const axis = (t) => { const x = clamp(t) * N, i = Math.min(N - 1, Math.floor(x)); return [unit(mix(frames[i][0], frames[i + 1][0], x - i)), unit(mix(frames[i][1], frames[i + 1][1], x - i))]; };
-    const spot = (u, v) => { const [s, o] = axis(v), k = u * Math.PI * 2, c = Math.cos(k), z = Math.sin(k), fat = 1 + (ribs ? (0.26 * Math.abs(Math.sin(v * ribs * Math.PI)) ** 0.6 - 0.12) * Math.min(1, 1.6 - 1.6 * v) : 0); return add(add(curve(path, v), s, curve(a, v) * c * fat), o, curve(b, v) * fat * (z * (1 - keel) + keel * Math.sign(z) * (1 - Math.abs(c)))); };
+    const spot = (u, v) => { const [s, o] = axis(v), k = u * Math.PI * 2, c = Math.cos(k), z = Math.sin(k), fat = 1 + (ribs ? (0.26 * Math.abs(Math.sin((v - start) * ribs * Math.PI)) ** 0.6 - 0.12) * Math.min(1, 1.6 - 1.6 * v) : 0); return add(add(curve(path, v), s, curve(a, v) * c * fat), o, curve(b, v) * fat * (z * (1 - keel) + keel * Math.sign(z) * (1 - Math.abs(c)))); };
     const mid = (p, u, v) => sub(p, curve(path, v));
     return this.sheet(spot, sides, rings, { paint, bone, wrap: true, out: mid });
   }
@@ -170,12 +171,12 @@ export class Clay {
     const z = unit(look), x = unit(cross([0, 1, 0], z)), y = cross(z, x), R = [...this.field(at)]; R[2] = 1; R[3] = 1; const shut = [R[0], R[1], 1, 0];
     const ball = (k) => (a, b, w = 1) => { const c = Math.sin(b), q = [Math.cos(a) * c * w, Math.sin(a) * c, 0], l = Math.min(1, len(q[0], q[1])); return add(add(add(at, x, q[0] * r * k), y, q[1] * r * k * tall), z, Math.sqrt(1 - l * l) * r * k); };
     const white = ball(1), full = 1.5, face = (p) => sub(p, at), ring = (f, from, to, paint, bone, U, V, k = 1) => this.sheet((u, v) => f(u * Math.PI * 2, from + (to - from) * v, k), U, V, { paint, bone, wrap: true, bury: null, out: face });
-    ring(white, iris, full, WHITE, () => R, 16, 2);
-    this.sheet((u, v) => white(u * Math.PI * 2, pupil + (iris - pupil) * v, slit + (1 - slit) * v), 16, 1, { paint: IRIS, bone: () => R, wrap: true, bury: null, out: face });
-    ring(white, 0.001, pupil, DARK, () => R, 16, 1, slit);
-    const light = (cx, cy, s) => { const g = ball(1.03); this.sheet((u, v) => { const a = u * Math.PI * 2, X = cx + Math.cos(a) * v * s, Y = cy + Math.sin(a) * v * s; return g(Math.atan2(Y, X), Math.hypot(X, Y)); }, 9, 1, { paint: WHITE, bone: () => R, wrap: true, bury: null, out: face }); };
+    ring(white, iris, full, WHITE, () => R, 24, 2);
+    this.sheet((u, v) => white(u * Math.PI * 2, pupil + (iris - pupil) * v, slit + (1 - slit) * v), 24, 1, { paint: IRIS, bone: () => R, wrap: true, bury: null, out: face });
+    ring(white, 0.001, pupil, DARK, () => R, 24, 2, slit);
+    const light = (cx, cy, s) => { const g = ball(1.03); this.sheet((u, v) => { const a = u * Math.PI * 2, X = cx + Math.cos(a) * v * s, Y = cy + Math.sin(a) * v * s; return g(Math.atan2(Y, X), Math.hypot(X, Y)); }, 14, 1, { paint: WHITE, bone: () => R, wrap: true, bury: null, out: face }); };
     light(-0.27, 0.4, 0.27); light(0.32, -0.34, 0.13);
-    const from = this.p.length, lid = ball(0.9); ring(lid, 0.001, 1.4, 0.0, () => shut, 10, 3);
+    const from = this.p.length, lid = ball(0.9); ring(lid, 0.001, 1.4, 0.0, () => shut, 14, 3);
     const seam = ball(0.93); this.sheet((u, v) => { const a = (u - 0.5) * 2.1, w = 0.075 * (1 - (2 * u - 1) ** 2 * 0.7), Y = -0.34 + 0.32 * a * a * 0.6 + (v - 0.5) * 2 * w; return seam(Math.atan2(Y, a), Math.hypot(a, Y)); }, 8, 1, { paint: DARK, bone: () => shut, bury: null, out: face });
     for (let k = from; k < this.p.length; k++) this.lids.push(k);
     return this;

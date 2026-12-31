@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { night } from '../games/naga/ui/night';
 import { initFeedback } from '../lib/feedback';
 import { loadStore } from '../lib/store';
 import { color } from '../theme';
@@ -30,9 +31,9 @@ export default function Layout() {
         <Stack.Screen name="tangga/index" />
         <Stack.Screen name="tangga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="tangga/learn" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="naga/index" />
-        <Stack.Screen name="naga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
-        <Stack.Screen name="naga/learn" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="naga/index" options={{ contentStyle: { backgroundColor: night.sky } }} />
+        <Stack.Screen name="naga/play" options={{ gestureEnabled: false, animation: 'fade', contentStyle: { backgroundColor: night.sky } }} />
+        <Stack.Screen name="naga/learn" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: night.sky } }} />
         <Stack.Screen name="settings" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: color.paper } }} />
       </Stack>
     </>

@@ -84,6 +84,8 @@ jobs:
             xcrun simctl openurl "$ID" "papan:///$r" || true
             sleep 20; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"; held "$r"
           done
+          # The opening plays first and a machine without a GPU needs a while for the hill.
+          sleep 25; xcrun simctl io "$ID" screenshot shots/naga-play-later.png; held naga/play-later
           ps -p "$PID" > /dev/null || { echo '::error::The app quit while changing screens'; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always() && matrix.name == 'simulator'

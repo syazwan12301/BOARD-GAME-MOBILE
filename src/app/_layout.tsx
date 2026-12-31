@@ -30,6 +30,9 @@ export default function Layout() {
         <Stack.Screen name="tangga/index" />
         <Stack.Screen name="tangga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="tangga/learn" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="naga/index" />
+        <Stack.Screen name="naga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
+        <Stack.Screen name="naga/learn" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="settings" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: color.paper } }} />
       </Stack>
     </>

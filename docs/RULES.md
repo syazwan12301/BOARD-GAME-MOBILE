@@ -39,3 +39,26 @@ If nothing can be built, take your regular delivery and wait.
 **End.** When the tray cannot fill a delivery, finish the round. Most bananas wins; Lotong's host wins ties, otherwise the win is shared.
 
 **Choices this app makes.** The rulebook shows only some of the cards, so the rest of the values are ours. An unused frog block goes back and he does not move in. You can only pass when nothing fits. In the app you may keep your tall blocks and build with single ones.
+
+# Gua Naga
+
+2 to 5 players. Follows the published rules of Wyrmspan (Stonemaier Games); the name, art, dragons, cave cards, guild tiles and goals here are our own.
+
+**Setup.** Each player starts with 6 coins, 1 egg, 3 dragon cards and 3 cave cards. Discard 2 of the six and take any 3 resources (meat, gold, crystal, milk). The first space of each of the three caves is already excavated. Three dragon cards and three cave cards are on display.
+
+**A turn** costs 1 coin and is one of these, or a pass for the rest of the round:
+- *Excavate.* Cave card onto the next space of a cave: free for the second space, 1 egg for the third, 2 for the fourth. Take what the card shows. The fourth space also trades any 3 resources or cards for 1 coin, before or after the card.
+- *Entice.* Pay the printed cost and place a dragon in the leftmost empty excavated space of a cave it likes.
+- *Explore.* Walk a cave: stop on the path, dragon, guild, dragon, stop, dragon, egg, dragon, far end. The walk ends at the first space without a dragon. The second walk of a round in the same cave costs 1 egg, the third 2; three is the limit. Dragons played this turn do not act.
+
+Any 2 resources make 1 of another kind at any time. After a turn keep at most 9 coins, 9 cards and 9 resources.
+
+**Abilities.** When played, when explored, end of round, end of game. Hatchlings give their gift for every bite and one more thing at the third.
+
+**The Dragon Guild.** 12 spaces in a loop. Each gives something; the two brown ones place one of your 4 markers on the guild tile.
+
+**A round** ends when everyone has passed. End of round abilities, then the round's goal (a tie gives everyone in it the same points). Everyone gets 6 coins and 1 egg, the display is replaced and the next player starts. Four rounds.
+
+**The end.** Guild, dragons, end of game abilities, 1 for each egg, cached resource, tucked card and coin, goals, and 1 for every 4 other resources and cards. Ties go to whoever has more dragons.
+
+**Choices this app makes.** The rulebook shows only some of the cards, so the card values are ours. With fewer than 4 players each guild row has one square fewer; the rulebook does not print that side. An empty deck is reshuffled from the discards. Gains without a choice are taken by themselves. When a cost needs 2 for 1 trades, the biggest pile pays unless you trade first. There is no solo mode. While you play, points leave out coins and leftovers, which only count at the end.

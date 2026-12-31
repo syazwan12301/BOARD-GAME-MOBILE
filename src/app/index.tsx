@@ -11,6 +11,7 @@ import type { JellyScene } from '../games/kucing/three/scene';
 import { JellyView } from '../games/kucing/ui/JellyView';
 import { GAME_NAME } from '../games/kucing/name';
 import { PEACH } from '../games/tangga/look';
+import { NAGA_NAME, PARCH } from '../games/naga/look';
 import { TANGGA_NAME } from '../games/tangga/name';
 import { comingSoon } from '../home/games';
 import { MysteryBox } from '../home/MysteryBox';
@@ -23,7 +24,7 @@ const GAP = 10;
 export default function Home() {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { saved, tower } = useStore();
+  const { saved, tower, hill } = useStore();
   const focused = useIsFocused();
   const page = Math.min(width, 860) - 28;
   const cols = page > 560 ? 3 : 2;
@@ -61,6 +62,18 @@ export default function Home() {
         <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
           <CatButton big still coat="kelabu" title={tower ? 'Climb on' : 'Play'} onPress={() => router.push(tower ? '/tangga/play' : '/tangga')} />
           {tower && <FishButton title="New palace" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/tangga')} />}
+        </View>
+      </View>
+
+      <View style={{ width: page, marginTop: 30 }}>
+        <View style={[styles.tower, { backgroundColor: PARCH }]}>
+          <Wobble text={NAGA_NAME} size={Math.min(66, page * 0.16)} c={color.paper} shade="#74539E" style={{ justifyContent: 'center' }} />
+          <Txt style={{ textAlign: 'center', marginTop: 6 }}>Dig three caves. Fill them with dragons.</Txt>
+          <Image source={require('../../assets/naga/hero.jpg')} accessible accessibilityLabel="A hill with three painted caves full of small dragons" style={{ width: art, height: art / 1.12, alignSelf: 'center' }} />
+        </View>
+        <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
+          <CatButton big still coat="belang" title={hill ? 'Explore on' : 'Play'} onPress={() => router.push(hill ? '/naga/play' : '/naga')} />
+          {hill && <FishButton title="New hill" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/naga')} />}
         </View>
       </View>
 

@@ -4,6 +4,7 @@ A shelf of board games for iPhone and iPad. Two games so far:
 
 - **Kucing Jeli**: furry cats with wobbly bodies that push each other around a board.
 - **Tangga Lotong**: 2 to 4 cats stack bricks and arches into a jungle palace that a leaf monkey likes to sit on.
+- **Gua Naga**: 2 to 5 cats dig three caves, fill them with dragons and explore them.
 
 Six more games are listed on the home screen as coming soon.
 
@@ -35,6 +36,7 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `src/games/kucing/three/` | Real-time 3D: soft-body physics, short plush coat shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/games/tangga/` | Tangga Lotong, laid out the same way: `engine.ts`, `ai.ts`, `three/`, `ui/` |
+| `src/games/naga/` | Gua Naga: `cards.ts` (the deck), `engine.ts`, `ai.ts`, `three/`, `ui/` |
 | `src/three/SceneView.tsx` | The view that runs either 3D scene |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/turntable.mjs <tmpDir>` | Renders both cats from four sides to check anatomy |
@@ -43,4 +45,5 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `scripts/make-sounds.mjs` | Rebuilds the sound effects |
 | `scripts/sim.ts`, `scripts/sim-tangga.ts` | Bot against bot, to check balance |
 | `scripts/bake-tower.mjs` | Rebuilds the bricks, sprouts and animals of Tangga Lotong |
+| `scripts/bake-naga.mjs`, `scripts/render-naga.mjs` | Rebuild the dragons and hill of Gua Naga, and the pictures on its cards |
 | `scripts/preview-tower.mjs <tmpDir> [turns] [yaw] [--art]` | Renders a palace; `--art` rebuilds its home screen picture |

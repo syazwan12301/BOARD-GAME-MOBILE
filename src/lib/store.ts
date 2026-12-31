@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import type { GameState, Level } from '../games/kucing/types';
+import type { Hill } from '../games/naga/types';
 import type { Seat, Tower } from '../games/tangga/types';
 import { setHapticsOn, setSoundOn } from './feedback';
 
@@ -8,12 +9,14 @@ export type Mode = 'bot' | 'duo';
 export type SavedGame = { state: GameState; mode: Mode; level: Level; history: GameState[] };
 export type Chair = Seat | 'empty';
 export type SavedTower = { state: Tower; level: Level };
+export type SavedHill = { state: Hill; level: Level };
 type Data = {
   sound: boolean; haptics: boolean; learned: boolean;
   mode: Mode; level: Level;
   saved: SavedGame | null;
   record: Record<Level, { won: number; played: number }>;
   chairs: Chair[]; guests: boolean; map: number; climbed: boolean; tower: SavedTower | null; // Tangga Lotong
+  dens: Chair[]; explored: boolean; hill: SavedHill | null; // Gua Naga
 };
 const KEY = 'papan.v1';
 const blank = () => ({ won: 0, played: 0 });
@@ -21,6 +24,7 @@ let data: Data = {
   sound: true, haptics: true, learned: false, mode: 'bot', level: 'easy', saved: null,
   record: { easy: blank(), normal: blank(), hard: blank() },
   chairs: ['person', 'bot', 'empty', 'empty'], guests: false, map: 0, climbed: false, tower: null,
+  dens: ['person', 'bot', 'empty', 'empty', 'empty'], explored: false, hill: null,
 };
 const listeners = new Set<() => void>();
 

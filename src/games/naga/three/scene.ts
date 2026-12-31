@@ -28,7 +28,23 @@ type Item = { mesh: Name; at: V3; size: number; yaw: number; paint: Paint; seed:
 type Playing = { act: Act; t: number };
 
 const COL = 2.3, ROW = 3.3, RISE = 1.15, X0 = -3.45, Z0 = -3.3, FLOATS = 24, STRIDE = 3.4;
-const LAST: Record<Style, number> = { leap: 0.5, arc: 0.42, grow: 0.36, soak: 0.26, crumble: 0.78, fade: 0.18 }, SETTLE = 0.42;
+/** Seconds, shared with the sound of the hill: when the rock breaks, when a dragon touches down, from one effect to the next, and the last of them. */
+const BEAT = { dig: 0.12, land: 0.38, gap: 0.11, end: 1.6 }, food = ['meat', 'gold', 'crystal', 'milk'] as const;
+/** When each thing earned is heard, counted the same way as the sound does: at most eight, a few of a kind said more than once. `end` is for the table's last word. */
+function beats(list: Moment[], hit: number) {
+  const gains: { k: string; n: number; times: number }[] = [], has = (t: Moment['t']) => list.some((m) => m.t === t), last = has('over') || has('round') ? (has('goal') ? 0.5 : 0.2) : 0, tail = (has('pass') ? 0.18 : 0) + (has('goal') ? 0.2 : 0) + last;
+  for (const m of list) {
+    const k = m.t === 'res' || m.t === 'cache' ? `res${m.r}` : m.t, n = m.t === 'grown' || m.t === 'guild' || m.t === 'marker' ? 1 : m.t === 'egg' || m.t === 'coin' || m.t === 'tuck' || m.t === 'card' || m.t === 'res' || m.t === 'cache' ? m.n : 0;
+    if (n <= 0) continue;
+    const same = gains.find((g) => g.k === k); if (same) same.n += n; else gains.push({ k, n, times: 1 });
+  }
+  const first = hit + BEAT.gap, room = BEAT.end - tail - first, most = Math.max(1, Math.min(8, Math.floor(room / 0.06) + 1)), chain = gains.slice(0, most), said = () => chain.reduce((s, g) => s + g.times, 0);
+  for (let more = true; more && chain.length;) { more = false; for (const g of chain) if (said() < Math.min(most, 5) && g.times < Math.min(g.n, /egg|coin/.test(g.k) ? 3 : /res|card|tuck/.test(g.k) ? 2 : 1)) { g.times++; more = true; } }
+  const count = said(), gap = count > 1 ? Math.min(BEAT.gap, room / (count - 1)) : 0, times = new Map<string, number[]>(); let i = 0;
+  for (const g of chain) times.set(g.k, Array.from({ length: g.times }, () => first + gap * i++));
+  return { times, end: (count ? first + (count - 1) * gap : Math.max(0, hit)) + tail };
+}
+const LAST: Record<Style, number> = { leap: 0.34, arc: 0.3, grow: 0.36, soak: 0.26, crumble: 0.78, fade: 0.18 }, SETTLE = 0.42;
 export const ELEVATION = 0.86;
 const rgb = (hex: string): V3 => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as V3;
 const inks = (...hex: [string, string, string]) => hex.map(rgb) as Paint;
@@ -118,7 +134,6 @@ export class HillScene {
   calm = false;
   /** Set to false to draw without bloom. */
   post = true;
-  onLand?: (what: 'dragon' | 'egg' | 'thing') => void;
   private fx?: Vfx; private mood: Ambient = { round: 0, caves: [] }; private frames = 0;
   /** Draw calls and triangles of the last frame, for keeping an eye on the budget. */
   readonly spent = { calls: 0, triangles: 0 };
@@ -209,45 +224,52 @@ export class HillScene {
   }
   private stage(want: Map<string, Item>, old: Map<string, Item>, list: Moment[], who: number) {
     const own = list.filter((m) => !('who' in m) || m.who === who), digs = new Map<string, number>(), hits = new Map<string, number>(), later = (at: number, run: () => void) => this.queue.push({ at: this.clock + at, run }), name = (p: { c: number; i: number }) => `${p.c}${p.i}`;
-    let next = 0, base = 0;
-    for (const m of own) {
-      if (m.t === 'walk') { for (let i = 0; i < 4; i++) later(i * 0.07, () => this.lift(m.c, i, 0.55)); }
-      if (m.t === 'dig') { const at = next, p = spaceAt(m.at.c, m.at.i); digs.set(name(m.at), at); next += 0.14; base = Math.max(base, at + 0.3); later(at, () => { this.burst('rubble', p, { color: tints[m.at.c] }); this.onLand?.('thing'); }); later(at + 0.24, () => this.lift(m.at.c, m.at.i, 1.5)); }
-      if (m.t === 'lure') {
-        const at = digs.has(name(m.at)) ? digs.get(name(m.at))! + 0.34 : next, hit = at + 0.1 + (this.calm ? 0 : LAST.leap), big = kinds[dragons[m.id].kind].size === 'large';
-        hits.set(name(m.at), at); next = at + 0.14; base = Math.max(base, hit); later(at, () => this.lift(m.at.c, m.at.i, 1.3));
-        if (big) later(hit - 0.02, () => { if (!this.calm) this.pushT = 0; });
-        if (big) later(hit + 0.36, () => { this.play(`dragon${name(m.at)}:${m.id}`, 'roar'); if (this.calm) return; const p = spaceAt(m.at.c, m.at.i); this.burst('fire', [p[0] + 0.05, p[1] + 1.15, p[2] + 0.55], { to: [p[0] + 0.5, p[1] + 1.05, p[2] + 1.7], size: 0.7 }); });
+    // Two causes at most are heard, a little apart. `hit` is when the last of them strikes.
+    const causes = own.filter((m) => m.t === 'walk' || m.t === 'dig' || m.t === 'lure'); let hit = -BEAT.gap;
+    causes.forEach((m, n) => {
+      const at = Math.min(n, 1) * 0.24 + Math.max(0, n - 1) * 0.08, big = m.t === 'lure' && kinds[dragons[m.id].kind].size === 'large';
+      if (m.t === 'walk') { hit = Math.max(hit, at); for (let i = 0; i < 4; i++) later(at + i * 0.07, () => this.lift(m.c, i, 0.55)); }
+      if (m.t === 'dig') {
+        const p = spaceAt(m.at.c, m.at.i), crack = at + BEAT.dig; digs.set(name(m.at), crack); hit = Math.max(hit, crack);
+        later(this.calm ? crack : crack - 0.1, () => this.burst('rubble', p, { color: tints[m.at.c] })); later(crack + 0.06, () => this.lift(m.at.c, m.at.i, 1.5));
       }
-    }
-    // Everything it earned comes in one after the other, closer together the more there is.
-    const fresh = [...want].filter(([k, it]) => { const o = old.get(k); return !(o && o.mesh === it.mesh); }), small = fresh.filter(([k]) => /^(egg|store|under|campegg)/.test(k)), talk = own.filter((m) => m.t === 'res' || m.t === 'coin' || m.t === 'card' || m.t === 'guild' || m.t === 'tuck' || m.t === 'grown' || m.t === 'cache');
-    const gap = Math.min(0.11, Math.max(0, 1.12 - base) / Math.max(1, small.length + talk.length)); let turn = base;
+      if (m.t === 'lure') {
+        const down = at + BEAT.land; hits.set(name(m.at), down); hit = Math.max(hit, down); later(at, () => this.lift(m.at.c, m.at.i, 1.3));
+        if (big) later(down - 0.02, () => { if (!this.calm) this.pushT = 0; });
+        if (big) later(down + 0.36, () => { this.play(`dragon${name(m.at)}:${m.id}`, 'roar'); if (this.calm) return; const p = spaceAt(m.at.c, m.at.i); this.burst('fire', [p[0] + 0.05, p[1] + 1.15, p[2] + 0.55], { to: [p[0] + 0.5, p[1] + 1.05, p[2] + 1.7], size: 0.7 }); });
+      }
+    });
+    // Then what it earned, one touch at a time.
+    const { times, end } = beats(own, hit), used = new Map<string, number>(), at = (k: string) => { const t = times.get(k), n = used.get(k) ?? 0; used.set(k, n + 1); return t ? t[Math.min(n, t.length - 1)] : Math.max(0, hit) + BEAT.gap; };
+    const fresh = [...want].filter(([k, it]) => { const o = old.get(k); return !(o && o.mesh === it.mesh); });
     for (const [k, it] of want) { const o = old.get(k); if (o && o.mesh === it.mesh) { it.t = o.t; it.wait = o.wait; it.rest = o.rest; it.style = o.style; it.from = o.from; } }
     for (const [k, it] of fresh) {
-      const spot = k.match(/^[a-z]+(\d\d)/)?.[1] ?? '', dug = digs.get(spot);
-      it.t = 0; it.rest = this.calm ? 1 : 0; it.wait = dug !== undefined ? dug + 0.34 : 0;
-      if (k.startsWith('dragon')) { it.style = 'leap'; it.wait = hits.get(spot) ?? it.wait; it.from = [it.at[0], it.at[1] + 0.05, it.at[2] - 0.95]; }
-      else if (/^(egg|campegg)/.test(k)) { it.style = 'arc'; it.from = [it.at[0] * 0.98, it.at[1] + 1.9, it.at[2] - 0.5]; it.wait = turn; turn += gap; }
-      else if (k.startsWith('store')) { const w = this.walker.to; it.style = 'arc'; it.from = [mix(it.at[0], w[0], 0.35), it.at[1] + 1.5, it.at[2] + 1.5]; it.wait = turn; turn += gap; }
-      else if (k.startsWith('under')) { it.style = 'arc'; it.from = [it.at[0], it.at[1] + 0.04, it.at[2] + 0.95]; it.wait = turn; turn += gap; }
+      const spot = k.match(/^[a-z]+(\d\d)/)?.[1] ?? '', dug = digs.get(spot); let touch = -1;
+      it.t = 0; it.rest = this.calm ? 1 : 0; it.wait = dug !== undefined ? dug + 0.1 : 0;
+      if (k.startsWith('dragon')) { it.style = 'leap'; touch = hits.get(spot) ?? -1; it.from = [it.at[0], it.at[1] + 0.05, it.at[2] - 0.95]; }
+      else if (/^(egg|campegg)/.test(k)) { it.style = 'arc'; it.from = [it.at[0] * 0.98, it.at[1] + 1.9, it.at[2] - 0.5]; touch = at('egg'); }
+      else if (k.startsWith('store')) { const w = this.walker.to; it.style = 'arc'; it.from = [mix(it.at[0], w[0], 0.35), it.at[1] + 1.5, it.at[2] + 1.5]; touch = at('res' + k.split(':')[1]); }
+      else if (k.startsWith('under')) { it.style = 'arc'; it.from = [it.at[0], it.at[1] + 0.04, it.at[2] + 0.95]; touch = at('tuck'); }
       else if (k.startsWith('sign') || k.startsWith('stone')) it.style = 'soak';
-      else if (k.startsWith('nest')) it.wait = (hits.get(spot) ?? 0) + 0.3;
+      else if (k.startsWith('nest')) it.wait = Math.max(0, (hits.get(spot) ?? 0) - 0.1);
       if (this.calm) it.style = 'soak';
+      // It leaves early enough to touch down on the beat. When there is no time for that, it is already on its way.
+      if (touch >= 0) { const go = touch - LAST[it.style]; it.wait = Math.max(0, go); if (go < 0) it.t = Math.min(0.55, -go / LAST[it.style]); }
     }
     for (const [k, o] of old) if (!want.has(k) && !k.startsWith('sign')) { const heap = k.startsWith('rock'); this.gone.push({ ...o, t: 0, wait: heap ? digs.get(k.slice(4)) ?? 0 : 0, style: heap && !this.calm ? 'crumble' : 'fade' }); }
     const by = () => { const w = this.walker.to; return [w[0], w[1] + 0.75, w[2]] as V3; };
-    for (const m of talk) {
-      const at = turn; turn += gap;
-      if (m.t === 'res' && m.n > 0) later(at, () => this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[m.r], by(), { n: Math.min(5, m.n), size: 0.8 }));
-      if (m.t === 'coin' && m.n > 0) later(at, () => this.burst('coin', by(), { n: Math.min(6, m.n), size: 0.8 }));
-      if (m.t === 'card') later(at, () => this.burst('spark', by(), { color: m.of === 'dragon' ? back[0] : tints[1] }));
-      if (m.t === 'guild') later(at, () => { const w = this.walker.to; this.burst('guild', w); });
-      if (m.t === 'cache' || m.t === 'tuck' || m.t === 'grown') { const p = spaceAt(m.at.c, m.at.i); later(at + 0.3, () => { this.play(`dragon${name(m.at)}:`, m.t === 'cache' ? 'eat' : 'happy'); if (m.t !== 'cache') this.burst(m.t, [p[0], p[1] + 0.5, p[2]], { n: m.t === 'tuck' ? m.n : undefined }); if (m.t === 'grown') this.lift(m.at.c, m.at.i, 0.8); }); }
+    for (const m of own) {
+      const t = (k: string) => times.get(k)?.[0] ?? end;
+      if (m.t === 'res' && m.n > 0) later(t('res' + m.r), () => this.burst(food[m.r], by(), { n: Math.min(5, m.n), size: 0.8 }));
+      if (m.t === 'coin' && m.n > 0) later(t('coin'), () => this.burst('coin', by(), { n: Math.min(6, m.n), size: 0.8 }));
+      if (m.t === 'card') later(t('card'), () => this.burst('spark', by(), { color: m.of === 'dragon' ? back[0] : tints[1] }));
+      if (m.t === 'guild') later(t('guild'), () => this.burst('guild', this.walker.to));
+      if (m.t === 'cache' || m.t === 'tuck' || m.t === 'grown') {
+        const p = spaceAt(m.at.c, m.at.i); later(t(m.t === 'cache' ? 'res' + m.r : m.t), () => { this.play(`dragon${name(m.at)}:`, m.t === 'cache' ? 'eat' : 'happy'); if (m.t !== 'cache') this.burst(m.t, [p[0], p[1] + 0.5, p[2]], { n: m.t === 'tuck' ? m.n : undefined }); if (m.t === 'grown') this.lift(m.at.c, m.at.i, 0.8); });
+      }
     }
-    const all = (act: Act) => { let q = 0; for (const [k, it] of want) if (it.alive) later(0.15 + 0.07 * q++, () => this.play(k, act)); };
-    if (own.some((m) => m.t === 'round')) all('wake');
-    if (own.some((m) => m.t === 'over')) { all('happy'); later(0.2, () => this.burst('win', [0, 2.6, 0])); }
+    const all = (act: Act) => { let q = 0; for (const [k, it] of want) if (it.alive) later(end + 0.07 * q++, () => this.play(k, act)); };
+    if (own.some((m) => m.t === 'over')) { all('happy'); later(end, () => this.burst('win', [0, 2.6, 0])); } else if (own.some((m) => m.t === 'round')) all('wake');
     this.queue.sort((a, b) => a.at - b.at);
   }
   private burst(what: Burst, at: V3, opts?: VfxOpts) { this.vfx.emit(what, at, opts); }
@@ -355,11 +377,10 @@ export class HillScene {
   private landed(k: string, it: Item) {
     const [x, y, z] = it.at;
     if (k.startsWith('dragon')) {
-      const c = +k[6], i = +k[7]; this.lift(c, i, 1.1); this.play(k, 'land'); this.onLand?.('dragon');
+      const c = +k[6], i = +k[7]; this.lift(c, i, 1.1); this.play(k, 'land');
       this.burst('landing', [x, y + 0.04, z], { color: [Math.min(1, it.paint[0][0] * 1.12), it.paint[0][1] * 0.86, it.paint[0][2]], size: 0.86 });
-    } else if (/^(egg|campegg)/.test(k)) { this.onLand?.('egg'); this.burst('egg', [x, y, z], { size: 0.8 }); if (k.startsWith('egg')) this.play(`dragon${k.slice(3, 5)}:`, 'happy'); }
-    else if (k.startsWith('store')) { this.onLand?.('thing'); this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[+k.split(':')[1]], [x, y + 0.1, z], { n: 1, size: 0.6 }); }
-    else if (k.startsWith('under')) this.onLand?.('thing');
+    } else if (/^(egg|campegg)/.test(k)) { this.burst('egg', [x, y, z], { size: 0.8 }); if (k.startsWith('egg')) this.play(`dragon${k.slice(3, 5)}:`, 'happy'); }
+    else if (k.startsWith('store')) { this.burst(food[+k.split(':')[1]], [x, y + 0.1, z], { n: 1, size: 0.6 }); }
   }
   private walk(dt: number) {
     const w = this.walker;

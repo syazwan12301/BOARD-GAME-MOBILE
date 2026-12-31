@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { PawPrint } from '../../../components/Box';
 import { CatHead } from '../../../components/cat/CatHead';
 import { Press } from '../../../components/Press';
 import { Txt } from '../../../components/Txt';
@@ -11,7 +12,8 @@ import { crew, tints } from '../look';
 import type { Builder, Card, Goods as Stock, Tint, Tower } from '../types';
 import { BlockIcon, BridgeIcon, FlowerIcon, TallIcon } from './Figures';
 import { FrogFace } from './FrogFace';
-import { Bolt, Goods, isEmpty, Loop, OrderCard, Pieces } from './OrderCard';
+import { CardArt, Log } from './Jungle';
+import { Goods, Pieces } from './OrderCard';
 
 const flow = (b: Builder, i: number) => { const c = b.slots[i].at(-1); return c ? c.each.block + c.each.bridge + c.each.tall * 3 : -1; };
 type Chosen = { card: Card; slot: number };
@@ -43,48 +45,38 @@ export function useCart(state: Tower) {
   };
 }
 
-/** Everything one card brings, for the cat to read out. */
-export function Details({ card }: { card: Card }) {
-  return (
-    <View style={styles.details}>
-      {!isEmpty(card.once) && <View style={styles.pair}><Bolt /><Goods gift={card.once} size={18} /><Txt maxFontSizeMultiplier={1} style={styles.small}>once</Txt></View>}
-      {!isEmpty(card.each) && <View style={styles.pair}><Loop /><Goods gift={card.each} size={18} /></View>}
-      {isEmpty(card.once) && isEmpty(card.each) && <Txt maxFontSizeMultiplier={1} v="label">Only bananas, no goods.</Txt>}
-    </View>
-  );
-}
+/** Where the four piles stand along a deck this wide. */
+export const deckLayout = (width: number) => { const home = Math.max(64, width * 0.2), slot = (width - home - 24 - 14) / 4; return { home, slot, x: (i: number) => 5 + home + 6 + i * (slot + 6) }; };
 
-/** The six piles you may buy from, side by side. */
-export function Market({ cards, width, height, picked, open, left, onPress }: { cards: Card[]; width: number; height: number; picked?: Card[]; open: Card | null; left?: number; onPress: (c: Card) => void }) {
-  const gap = 6, w = Math.min(96, (width - gap * 5) / 6);
-  return (
-    <View style={{ flexDirection: 'row', gap, justifyContent: 'center' }}>
-      {cards.map((c) => { const on = !!picked?.some((x) => x.id === c.id); return <OrderCard key={c.id} card={c} width={w} height={height} picked={on} open={open?.id === c.id} dim={!on && left !== undefined && c.cost > left} onPress={() => onPress(c)} />; })}
-    </View>
-  );
-}
-
-/** A player's cardboard shelf: what always arrives, then four places for cards. Only the top card of a pile delivers. */
-export function Shelf({ builder, seat, height, incoming, onSlot, onNext }: { builder: Builder; seat: number; height: number; incoming?: Map<number, Card>; onSlot?: (i: number) => void; onNext?: () => void }) {
-  const tall = height - 7, head = tall * 0.62, unit = 14 * height / 52;
+/** A player's deck on its log: what always arrives, then four places for cards. Only the top card of a pile delivers.
+ * `incoming` cards are drawn by the shop, which flies them in. */
+export function Shelf({ builder, seat, width, height, incoming, onSlot, onNext }: { builder: Builder; seat: number; width: number; height: number; incoming?: Map<number, Card>; onSlot?: (i: number) => void; onNext?: () => void }) {
+  const tall = height - 14, unit = Math.min(18, tall * 0.33, width * 0.05), { home, slot } = deckLayout(width);
   return (
     <View style={{ height }}>
-      <View style={styles.plank} />
+      <Log width={width} />
       <View style={styles.shelf}>
-        <Press disabled={!onNext} onPress={onNext} accessibilityLabel={`${crew[seat].name} always gets ${HOME_GIFT.block} blocks and ${HOME_GIFT.bridge} arch`} accessibilityHint={onNext && 'Shows the next shelf'}
-          style={[styles.home, { height: tall }, onNext && { backgroundColor: color.paper }]}>
-          <CatHead still coat={crew[seat].coat} size={head} />
+        <Press disabled={!onNext} onPress={onNext} accessibilityLabel={`${crew[seat].name} always gets ${HOME_GIFT.block} blocks and ${HOME_GIFT.bridge} arch`} accessibilityHint={onNext && 'Shows the next deck'}
+          style={[styles.home, { width: home, height: tall }]}>
+          <CatHead still coat={crew[seat].coat} size={Math.min(tall * 0.66, home * (onNext ? 0.4 : 0.48))} />
           <View><Goods gift={{ ...HOME_GIFT, bridge: 0 }} size={unit} /><Goods gift={{ ...HOME_GIFT, block: 0 }} size={unit} /></View>
           {onNext && <Svg width={8} height={14} viewBox="0 0 8 14"><Path d="M1.500 2l5 5-5 5" fill="none" stroke={color.ink} strokeWidth={2.500} strokeLinecap="round" strokeLinejoin="round" /></Svg>}
         </Press>
         {builder.slots.map((pile, i) => {
-          const add = incoming?.get(i), top = add ?? pile.at(-1), deep = pile.length + (add ? 1 : 0);
+          const add = incoming?.get(i), top = pile.at(-1), deep = pile.length + (add ? 1 : 0), under = pile.slice(-3, -1);
           return (
-            <Press key={i} quiet wrapStyle={{ flex: 1 }} disabled={!onSlot} onPress={() => onSlot?.(i)}
-              style={[styles.slot, { height: tall }, top && [styles.card, { backgroundColor: top.tint === null ? color.lilac : tints[top.tint].base }], add && { borderColor: color.bell }]}
+            <Press key={i} quiet disabled={!onSlot} onPress={() => onSlot?.(i)} style={{ width: slot, height: tall }}
               accessibilityLabel={`Pile ${i + 1}, ${deep ? `${deep} ${deep > 1 ? 'cards' : 'card'}` : 'empty'}${add ? ', new card goes here' : ''}`}>
-              {top && <View style={styles.tag}><Pieces gift={top.each} size={unit - 1} /></View>}
-              {deep > 1 && <Txt maxFontSizeMultiplier={1} c={top?.tint === 1 ? color.paper : color.ink} style={styles.deep}>{deep} deep</Txt>}
+              {!top ? <View style={styles.empty}><PawPrint size={tall * 0.42} c={color.paper} style={{ opacity: 0.3 }} /></View> : (
+                <>
+                  {under.map((c, n) => <View key={c.id} style={[styles.under, { top: n * 4, left: (under.length - n) * 3, right: (under.length - n) * 3, backgroundColor: c.tint === null ? color.sky : tints[c.tint].base }]} />)}
+                  <View style={[styles.card, { top: under.length * 4 }]}>
+                    <View style={StyleSheet.absoluteFill}><CardArt tint={top.tint} cost={top.cost} width={slot - 4} height={tall - under.length * 4 - unit - 6} /></View>
+                    <View style={[styles.tag, { height: unit + 5 }]}><Pieces gift={top.each} size={unit - 2} /></View>
+                    {pile.length > 1 && <View style={styles.deep}><Txt maxFontSizeMultiplier={1} c={color.paper} style={styles.count2}>×{pile.length}</Txt></View>}
+                  </View>
+                </>
+              )}
             </Press>
           );
         })}
@@ -142,17 +134,15 @@ export function Grounds({ tint, onPick }: { tint: Tint; onPick: (t: Tint) => voi
   );
 }
 const styles = StyleSheet.create({
-  details: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  pair: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  small: { fontSize: 13, lineHeight: 18 },
-  plank: { position: 'absolute', left: -4, right: -4, bottom: 0, height: 8, borderRadius: 4, backgroundColor: color.box, borderTopWidth: 3, borderTopColor: color.boxLip },
-  shelf: { flexDirection: 'row', gap: 6 },
-  home: { minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 5 },
-  slot: { borderRadius: 12, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, borderWidth: 1.5, borderBottomWidth: 0, borderStyle: 'dashed', borderColor: '#7FAFBF', alignItems: 'center', justifyContent: 'center', gap: 1 },
-  card: { borderStyle: 'solid', borderWidth: 3, borderBottomWidth: 0, borderColor: color.paper },
-  tag: { minWidth: 34, height: 20, borderRadius: 8, paddingHorizontal: 4, backgroundColor: color.paper, alignItems: 'center', justifyContent: 'center' },
-  deep: { fontFamily: font.bold, fontSize: 13, lineHeight: 15 },
-  basket: { height: 56, borderRadius: 18, backgroundColor: '#A8CB9A', borderTopWidth: 7, borderTopColor: '#C4DFB8', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  shelf: { flexDirection: 'row', gap: 6, paddingLeft: 5 },
+  home: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, backgroundColor: '#F4E3C2', borderWidth: 2, borderColor: '#C79560' },
+  empty: { flex: 1, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(252, 251, 245, 0.55)', backgroundColor: 'rgba(8, 48, 34, 0.18)', alignItems: 'center', justifyContent: 'center' },
+  under: { position: 'absolute', height: 20, borderRadius: 8, borderWidth: 2, borderColor: color.paper },
+  card: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: color.paper, backgroundColor: color.paper, justifyContent: 'flex-end' },
+  tag: { backgroundColor: color.paper, alignItems: 'center', justifyContent: 'center' },
+  deep: { position: 'absolute', top: 1, right: 1, minWidth: 21, height: 17, borderRadius: 9, paddingHorizontal: 3, backgroundColor: color.pandan, alignItems: 'center', justifyContent: 'center' },
+  count2: { fontFamily: font.bold, fontSize: 13, lineHeight: 16 },
+  basket: { height: 56, borderRadius: 18, backgroundColor: '#D3E9B9', borderTopWidth: 6, borderTopColor: '#EDF7DA', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
   cell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   stock: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   count: { fontFamily: font.display, fontSize: 25, lineHeight: 32 },

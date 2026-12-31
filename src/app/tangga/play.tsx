@@ -13,8 +13,10 @@ import { decide, pickBlocks, pickCards, pickPerch, think } from '../../games/tan
 import { build, canInvite, canStart, collect, DX, DZ, FAVOUR, FLOWERS_EACH, gridOf, inside, invite, leaveLotong, N, newTower, offers, perches, plan, rest, score, seatLotong, shop, SPAN, tintAt, winners, type Plan } from '../../games/tangga/engine';
 import { crew, PEACH, tints } from '../../games/tangga/look';
 import type { Card, Dir, Goods as Stock, Path, Spot, Tint, Tower } from '../../games/tangga/types';
-import { Basket, Details, Grounds, Market, Shelf, Swaps, useCart } from '../../games/tangga/ui/Counter';
+import { Basket, Grounds, Shelf, Swaps, useCart } from '../../games/tangga/ui/Counter';
+import { Jungle } from '../../games/tangga/ui/Jungle';
 import { Coin, Goods, Points, sentence, words } from '../../games/tangga/ui/OrderCard';
+import { Shop } from '../../games/tangga/ui/Shop';
 import { Table, type Flag, type Marker } from '../../games/tangga/ui/Table';
 import { play } from '../../lib/feedback';
 import { getStore, setStore } from '../../lib/store';
@@ -63,9 +65,9 @@ type Beat = { turn: number; line: string; got?: Stock };
 const vanish = FadeOut.duration(120).reduceMotion(ReduceMotion.Never);
 /** The dock keeps one height through a whole turn, so the board above it never moves. */
 const docks = {
-  small: { talk: 56, row: 70, shelf: 52, act: 70, gap: 6, cat: 56, wide: 560 },
-  phone: { talk: 66, row: 82, shelf: 56, act: 72, gap: 10, cat: 64, wide: 560 },
-  tablet: { talk: 76, row: 98, shelf: 64, act: 74, gap: 14, cat: 76, wide: 652 },
+  small: { talk: 56, row: 64, shelf: 60, act: 70, gap: 5, cat: 56, wide: 560 },
+  phone: { talk: 64, row: 76, shelf: 68, act: 72, gap: 10, cat: 64, wide: 560 },
+  tablet: { talk: 76, row: 90, shelf: 84, act: 74, gap: 14, cat: 76, wide: 652 },
 };
 
 export default function Play() {
@@ -206,12 +208,12 @@ export default function Play() {
   const ready = !!draft && !draft.fault, n = path?.steps.length ?? 0;
   const open = browsing ? leaf.open : shopping ? cart.open : null;
   const say = beat ? beat.line
-    : shopping ? !open ? cart.cart.length ? 'Take more, or that will do.' : `You have ${cart.left} ${cart.left === 1 ? 'credit' : 'credits'}. Tap a card to see what it brings.`
+    : shopping ? !open ? cart.cart.length ? 'Take more, or that will do.' : `You have ${cart.left} ${cart.left === 1 ? 'credit' : 'credits'}. Tap a card to take it.`
       : cart.last?.card.id !== open.id ? `Costs ${open.cost}. You have ${cart.left} left.`
       : cart.covers ? `Covers pile ${cart.last.slot + 1}. Or tap another pile.` : 'It goes in a free place.'
     : picking ? 'Tap to swap block and arch.'
     : browsing ? open ? `Costs ${open.cost}, worth ${open.points} bananas.`
-      : leaf.met ? `${name(leaf.seat)} ${name(leaf.seat) === 'You' ? 'hold' : 'holds'} ${sentence({ ...hand(state, leaf.seat), any: 0 })}.` : 'Tap a card to see what it brings, or the small cat for other shelves.'
+      : leaf.met ? `${name(leaf.seat)} ${name(leaf.seat) === 'You' ? 'hold' : 'holds'} ${sentence({ ...hand(state, leaf.seat), any: 0 })}.` : 'Pick a ground to see its cards, or the small cat for other decks.'
     : !mine ? state.phase === 'build' ? `${crew[turn].name}’s turn.` : said
     : state.phase === 'lotong' ? note ? `${note.line} Now seat Lotong, or leave him.` : 'Seat Lotong on an arch end to block it, or leave him.'
     : !building ? ''
@@ -230,9 +232,57 @@ export default function Play() {
   // Bots come and go; the shelf and the basket stay the player's own.
   const seat = browsing ? leaf.seat : solo ? people[0] : turn, held = hand(state, seat);
   const stock = draft ? { block: held.block - draft.cost.block, bridge: held.bridge - draft.cost.bridge, tall: held.tall - draft.cost.tall } : held;
-  const row = browsing ? `leaf${leaf.tint}` : shopping ? 'shop' : picking ? 'swap' : 'basket';
+  const row = picking ? 'swap' : 'basket';
   const keys = browsing ? 'leaf' : shopping ? 'shop' : picking ? 'swap' : building ? stuck ? 'stuck' : path ? 'path' : 'start' : mine && state.phase === 'lotong' ? 'lotong' : 'none';
   const coat = crew[turn].coat;
+
+  const popup = browsing || shopping;
+  const talk = (
+    <View style={{ height: size.talk, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <CatHead still coat={coat} mood={ready || beat?.got ? 'happy' : mine ? 'awake' : 'look'} size={size.cat} />
+      <Bubble side="left" at={0.5} style={styles.bubble}>
+        {picking && <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Your delivery: ${words(coming)}`} style={{ alignSelf: 'flex-start' }}><Goods gift={coming} size={20} /></View>}
+        <Txt accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.15} numberOfLines={picking ? 1 : 3} adjustsFontSizeToFit minimumFontScale={0.8}
+          style={picking || say.length > 72 ? { fontSize: 15, lineHeight: 18 } : { fontSize: 16, lineHeight: 20 }}>{say}</Txt>
+      </Bubble>
+    </View>
+  );
+  const keysRow = (
+    <View style={{ height: size.act }}>
+      <Animated.View key={keys} entering={fadeIn} exiting={vanish} style={[StyleSheet.absoluteFill, styles.act]}>
+        {keys === 'leaf' && leaf ? (
+          <>
+            <PawButton icon="back" label="Back to building" onPress={() => setLeaf(null)} />
+            <Grounds tint={leaf.tint} onPick={(tint) => setLeaf({ ...leaf, tint, open: null, met: false })} />
+          </>
+        ) : keys === 'shop' ? (
+          <>
+            <View style={styles.purse} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cart.left} credits to spend on ${tints[state.built!.tint].name} or any-ground cards`}>
+              <Coin n={cart.left} size={42} /><Txt maxFontSizeMultiplier={1} style={{ fontSize: 14, lineHeight: 17 }}>{cart.left === 1 ? 'credit' : 'credits'}</Txt>
+            </View>
+            <CatButton still title={cart.cart.length ? `Take ${cart.cart.length === 1 ? 'card' : `${cart.cart.length} cards`}` : 'Take nothing'} coat={coat} style={{ flex: 1 }} onPress={() => deliver(shop(state, cart.cart.map((c) => c.card), cart.cart.map((c) => c.slot)))} />
+          </>
+        ) : keys === 'swap' ? <CatButton still title="Take it all" coat={coat} style={{ flex: 1 }} onPress={() => take(state, free)} />
+        : keys === 'stuck' ? <CatButton still title="Take delivery" coat={coat} style={{ flex: 1 }} onPress={() => deliver(rest(state))} />
+        : keys === 'path' && path ? (
+          <>
+            <PawButton icon="undo" label="Take back one step" onPress={undo} />
+            <PawButton icon="up" label="Lift this arch" disabled={!higher} onPress={() => higher && setPath(higher)} />
+            <PawButton icon="down" label="Lower this arch" disabled={!lower} onPress={() => lower && setPath(lower)} />
+            <View style={{ flex: 1, opacity: ready ? 1 : 0.4 }} pointerEvents={ready ? 'auto' : 'none'}>
+              <CatButton still title="Finish" coat={coat} onPress={() => commit(build(state, path))} />
+            </View>
+          </>
+        ) : keys === 'start' ? (
+          <>
+            <FishButton title="See cards" style={{ flex: 1 }} onPress={() => setLeaf({ tint: 0, open: null, seat: turn, met: false })} />
+            <FishButton title="Show me one" style={{ flex: 1.1 }} onPress={hint} />
+          </>
+        ) : keys === 'lotong' ? <FishButton title="Leave him there" style={{ flex: 1 }} onPress={() => commit(leaveLotong(state))} />
+        : null}
+      </Animated.View>
+    </View>
+  );
 
   return (
     <View style={[styles.page, { paddingTop: inset.top + 4, paddingBottom: inset.bottom + 8 }]}>
@@ -257,75 +307,38 @@ export default function Play() {
         {state.ending && !over && <Animated.View entering={fadeIn} style={styles.last} pointerEvents="none"><Txt v="label" c={color.paper}>Last round</Txt></Animated.View>}
       </View>
 
-      <View style={dock}>
+      <Jungle width={width} height={dock.height + inset.bottom + 8 + 24} floor={size.act + size.gap / 2 + inset.bottom + 8} inner={dock.width} rope={24 + size.talk + size.gap + size.row / 2} />
+      <View style={dock} aria-hidden={popup}>
         {over ? (
           <Animated.View key="over" entering={fadeIn} style={StyleSheet.absoluteFill}>
             <Result state={state} name={name} tight={size === docks.small} onAgain={() => commit(newTower(state.players.map((p) => p.seat), state.guests, (state.map + 1) % 4))} />
           </Animated.View>
         ) : (
           <Animated.View key="turn" exiting={vanish} style={[StyleSheet.absoluteFill, { gap: size.gap }]}>
-            <View style={{ height: size.talk, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <CatHead still coat={coat} mood={ready || beat?.got ? 'happy' : mine ? 'awake' : 'look'} size={size.cat} />
-              <Bubble side="left" at={0.5} style={styles.bubble}>
-                {open && <Details card={open} />}
-                {picking && <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Your delivery: ${words(coming)}`} style={{ alignSelf: 'flex-start' }}><Goods gift={coming} size={20} /></View>}
-                <Txt accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.15} numberOfLines={open || picking ? 1 : 3} adjustsFontSizeToFit minimumFontScale={0.8}
-                  style={open || picking || say.length > 72 ? { fontSize: 15, lineHeight: 18 } : { fontSize: 16, lineHeight: 20 }}>{say}</Txt>
-              </Bubble>
-            </View>
+            {popup ? <View style={{ height: size.talk }} /> : talk}
 
             <View style={{ height: size.row }}>
               <Animated.View key={row} entering={fadeIn} exiting={vanish} style={[StyleSheet.absoluteFill, { justifyContent: 'center' }]}>
-                {browsing ? <Market cards={offers(state, leaf.tint)} width={dock.width} height={size.row} open={leaf.open} onPress={(c) => { play('card'); setLeaf({ ...leaf, open: leaf.open?.id === c.id ? null : c }); }} />
-                  : shopping ? <Market cards={offers(state, state.built!.tint)} width={dock.width} height={size.row} picked={cart.cart.map((c) => c.card)} open={cart.open} left={cart.left} onPress={cart.toggle} />
-                  : picking ? <Swaps arches={arches} onSwap={(i) => setSwap({ of: state, arches: arches.map((v, k) => (k === i ? !v : v)) })} />
+                {picking ? <Swaps arches={arches} onSwap={(i) => setSwap({ of: state, arches: arches.map((v, k) => (k === i ? !v : v)) })} />
                   : <Basket hand={stock} guests={state.guests} got={[beat, note].find((b) => b?.turn === seat)?.got}
                       keep={building && path && held.tall > 0 ? { on: save, flip: () => { play('tap'); setSave(!save); setPath({ ...path, save: !save }); } } : undefined}
                       onFrog={building && canInvite(state) ? () => { play('hop'); const s = invite(state); setState(s); setStore({ tower: { state: s, level } }); } : undefined} />}
               </Animated.View>
             </View>
 
-            <Shelf builder={state.players[seat]} seat={seat} height={size.shelf} incoming={shopping ? new Map(cart.cart.map((c) => [c.slot, c.card])) : undefined} onSlot={shopping ? cart.move : undefined}
-              onNext={browsing ? () => setLeaf({ ...leaf, seat: (leaf.seat + 1) % state.players.length, open: null, met: true }) : undefined} />
+            <Shelf builder={state.players[seat]} seat={seat} width={dock.width} height={size.shelf} />
 
-            <View style={{ height: size.act }}>
-              <Animated.View key={keys} entering={fadeIn} exiting={vanish} style={[StyleSheet.absoluteFill, styles.act]}>
-                {keys === 'leaf' && leaf ? (
-                  <>
-                    <PawButton icon="back" label="Back to building" onPress={() => setLeaf(null)} />
-                    <Grounds tint={leaf.tint} onPick={(tint) => setLeaf({ ...leaf, tint, open: null, met: false })} />
-                  </>
-                ) : keys === 'shop' ? (
-                  <>
-                    <View style={styles.purse} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cart.left} credits to spend on ${tints[state.built!.tint].name} or any-ground cards`}>
-                      <Coin n={cart.left} size={42} /><Txt maxFontSizeMultiplier={1} style={{ fontSize: 14, lineHeight: 17 }}>{cart.left === 1 ? 'credit' : 'credits'}</Txt>
-                    </View>
-                    <CatButton still title={cart.cart.length ? `Take ${cart.cart.length === 1 ? 'card' : `${cart.cart.length} cards`}` : 'Take nothing'} coat={coat} style={{ flex: 1 }} onPress={() => deliver(shop(state, cart.cart.map((c) => c.card), cart.cart.map((c) => c.slot)))} />
-                  </>
-                ) : keys === 'swap' ? <CatButton still title="Take it all" coat={coat} style={{ flex: 1 }} onPress={() => take(state, free)} />
-                : keys === 'stuck' ? <CatButton still title="Take delivery" coat={coat} style={{ flex: 1 }} onPress={() => deliver(rest(state))} />
-                : keys === 'path' && path ? (
-                  <>
-                    <PawButton icon="undo" label="Take back one step" onPress={undo} />
-                    <PawButton icon="up" label="Lift this arch" disabled={!higher} onPress={() => higher && setPath(higher)} />
-                    <PawButton icon="down" label="Lower this arch" disabled={!lower} onPress={() => lower && setPath(lower)} />
-                    <View style={{ flex: 1, opacity: ready ? 1 : 0.4 }} pointerEvents={ready ? 'auto' : 'none'}>
-                      <CatButton still title="Finish" coat={coat} onPress={() => commit(build(state, path))} />
-                    </View>
-                  </>
-                ) : keys === 'start' ? (
-                  <>
-                    <FishButton title="See cards" style={{ flex: 1 }} onPress={() => setLeaf({ tint: 0, open: null, seat: turn, met: false })} />
-                    <FishButton title="Show me one" style={{ flex: 1.1 }} onPress={hint} />
-                  </>
-                ) : keys === 'lotong' ? <FishButton title="Leave him there" style={{ flex: 1 }} onPress={() => commit(leaveLotong(state))} />
-                : null}
-              </Animated.View>
-            </View>
+            {!popup && keysRow}
             {beat && <Pressable accessibilityRole="button" accessibilityLabel="Go on" style={StyleSheet.absoluteFill} onPress={() => hurry.current?.()} />}
           </Animated.View>
         )}
       </View>
+      {popup && (
+        <Shop key={browsing ? 'browse' : 'shop'} cards={offers(state, browsing ? leaf.tint : state.built!.tint)} builder={state.players[seat]} seat={seat} open={open}
+          cart={browsing ? [] : cart.cart} left={browsing ? undefined : cart.left} talk={talk} talkHeight={size.talk} act={keysRow} actHeight={size.act}
+          onCard={browsing ? (c) => { play('card'); setLeaf({ ...leaf, open: leaf.open?.id === c.id ? null : c }); } : cart.toggle} onSlot={browsing ? undefined : cart.move}
+          onNext={browsing ? () => setLeaf({ ...leaf, seat: (leaf.seat + 1) % state.players.length, open: null, met: true }) : undefined} onClose={browsing ? () => setLeaf(null) : undefined} />
+      )}
     </View>
   );
 }
@@ -335,7 +348,7 @@ function Result({ state, name, tight, onAgain }: { state: Tower; name: (i: numbe
   const title = won.length > 1 ? 'Shared win!' : name(won[0]) === 'You' ? 'You win!' : `${name(won[0])} wins!`;
   return (
     <View style={{ flex: 1, justifyContent: 'space-between' }}>
-      <Txt accessibilityRole="header" maxFontSizeMultiplier={1.1} style={{ fontFamily: font.display, fontSize: 34, lineHeight: 42, textAlign: 'center' }}>{title}</Txt>
+      <Txt accessibilityRole="header" maxFontSizeMultiplier={1.1} c={color.paper} style={{ fontFamily: font.display, fontSize: 34, lineHeight: 42, textAlign: 'center' }}>{title}</Txt>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
         {order.map((i) => (
           <View key={i} style={[styles.rank, won.includes(i) && { borderColor: color.bell }]} accessible accessibilityLabel={`${name(i)}: ${score(state, i)} bananas`}>

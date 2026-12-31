@@ -20,7 +20,7 @@ const pages: { title: string; body: string; note?: string; coat: CoatName }[] = 
   { coat: 'oyen', title: 'Pick a spot', body: 'Start in any empty hole. Remember the colour of its ground: light green, dark green or gold.', note: 'Drag to turn the board, pinch to zoom, two fingers to move it.' },
   { coat: 'tompok', title: 'Build an arch', body: 'An arch covers 4 squares and stands on its two ends. Nothing may stand on its middle. A tall block counts as 3.' },
   { coat: 'putih', title: 'Climb higher', body: 'Each arch sits higher than the last. Turn corners, never loop, and join the palace. Top it with a sprout in your starting colour.' },
-  { coat: 'kelabu', title: 'Go shopping', body: 'Earn 1 credit per arch, plus 1 if your sprout alone is the highest of its colour. Spend them now on that colour or any-colour cards, one per pile.' },
+  { coat: 'kelabu', title: 'Go shopping', body: 'Earn 1 credit per arch, plus 1 if your sprout alone is the highest of its colour. Spend them now on that colour or any-colour cards, one per pile. A bolt gives once, a loop repeats every turn.' },
   { coat: 'belang', title: 'Fill your shelf', body: 'Every turn brings 2 blocks, 1 arch and what your coloured cards add. Any-colour cards give once. When all four places are full, cover a card: it stops giving, but keeps its bananas.' },
   { coat: 'siam', title: 'Stack five', body: 'One unbroken stack of 5 blocks earns a bonus card, worth 4 bananas. A tall block counts as 3. Arches never count.' },
   { coat: 'oyen', title: 'Move Lotong', body: 'After a gold sprout you may move Lotong to a free arch end. He blocks it, and is worth 2 while he is your guest.' },

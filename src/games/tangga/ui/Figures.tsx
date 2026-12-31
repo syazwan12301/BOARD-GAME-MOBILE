@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { color, font } from '../../../theme';
 import { MAPS } from '../engine';
 import { tints } from '../look';
@@ -77,7 +77,7 @@ const Arch = () => (
 export const BridgeIcon = ({ size }: IconProps) => <Icon size={size} box="0 0 24 24"><Arch /></Icon>;
 
 /** What tops a staircase, about 22 tall with its foot at 0,10: bamboo, a fern, or a round gold pot. */
-function Sprout({ t }: { t: Tint }) {
+export function Sprout({ t }: { t: Tint }) {
   const { base, dark } = plant[t];
   if (t === 2) return (
     <G>
@@ -236,6 +236,34 @@ const Frog = ({ x, y, k = 1 }: { x: number; y: number; k?: number }) => (
 );
 
 /* ---------- Order cards ---------- */
+const land = [
+  { sky: '#E3F2B4', far: '#BFE070', near: '#9CCB3B' }, { sky: '#6CBF9C', far: '#3E9C78', near: '#1C7F55' }, { sky: '#FCE0A0', far: '#EDB65C', near: '#D8922E' },
+] as const;
+const Plant = ({ x, y, t, k }: { x: number; y: number; t: Tint; k: number }) => <G transform={`translate(${x} ${y - 10 * k}) scale(${k})`}><Sprout t={t} /></G>;
+/** The ground a card asks for, 56 x 40: a bamboo meadow, deep forest or golden ruins. Any-ground cards show all three. */
+export function CardScene({ t, cost }: { t: Tint | null; cost: number }) {
+  if (t === null) {
+    const k = cost > 2 ? 0.95 : cost > 1 ? 0.76 : 0.62;
+    return (
+      <G>
+        <Rect x={-20} y={-80} width={96} height={120} fill="#CDEBF2" />
+        <Path d="M0 40V23C6 18 14 18 19 23V120H0Z" fill={land[0].near} /><Path d="M37 40V23C42 18 50 18 56 23V120H37Z" fill={land[2].near} /><Path d="M18.500 40V22C23 17 33 17 37.500 22V120H18.500Z" fill={land[1].near} />
+        <Plant x={9} y={30} t={0} k={k * 0.900} /><Plant x={47.500} y={31} t={2} k={k * 0.760} /><Plant x={28} y={30} t={1} k={k * 0.900} />
+      </G>
+    );
+  }
+  const { sky, far, near } = land[t], spots = cost < 4 ? [[28, 36, 1]] : cost < 5 ? [[17, 35, 0.86], [39, 37, 0.94]] : [[11, 34, 0.76], [45, 34, 0.76], [28, 37, 1.040]];
+  return (
+    <G>
+      <Rect x={-20} y={-80} width={96} height={120} fill={sky} />
+      {t === 0 ? <Path d="M0 26C8 17 17 18 24 24 32 14 46 14 56 23V40H0Z" fill={far} />
+        : t === 1 ? <Path d="M0 40V14C3 9 9 9 11 14 14 8 22 8 24 15 27 9 34 9 36 15 39 8 47 8 49 14 51 11 54 11 56 13V40Z" fill={far} />
+        : <Path d="M4 40V30H11V24H18V18H24V13H32V18H38V24H45V30H52V40Z" fill={far} />}
+      <Path d="M0 32C14 27 42 27 56 32V120H0Z" fill={near} />
+      {spots.map(([x, y, k]) => <Plant key={x} x={x} y={y} t={t} k={t === 2 ? k * 0.860 : k} />)}
+    </G>
+  );
+}
 /** Credits, and what a card costs in them. */
 const Coin = ({ x, y, n, r = 9 }: { x: number; y: number; n: number; r?: number }) => (
   <G><Circle cx={x} cy={y} r={r} fill={color.bell} stroke={color.paper} strokeWidth={r * 0.2} /><Num x={x} y={y} s={r * 1.4}>{n}</Num></G>
@@ -253,12 +281,11 @@ function OrderCard({ x, y, t, cost, points, once, each }: { x: number; y: number
     <Put x={x} y={y}>
       <Rect x={0} y={2} width={54} height={72} rx={9} fill={color.ink} opacity={0.22} />
       <Rect width={54} height={72} rx={9} fill={color.paper} />
-      {t === null
-        ? <G><Path d="M0 26V9a9 9 0 0 1 9-9H18V26Z" fill={tints[0].base} /><Path d="M18 0H36V26H18Z" fill={tints[1].base} /><Path d="M36 0H45a9 9 0 0 1 9 9V26H36Z" fill={tints[2].base} /></G>
-        : <Path d="M0 20V9a9 9 0 0 1 9-9H45a9 9 0 0 1 9 9V20Z" fill={tints[t].base} />}
+      <Defs><ClipPath id="card-head"><Path d="M2 24V9a7 7 0 0 1 7-7H45a7 7 0 0 1 7 7V24Z" /></ClipPath></Defs>
+      <G clipPath="url(#card-head)"><G transform="translate(-1 -14)"><CardScene t={t} cost={cost} /></G></G>
       <Coin x={11.500} y={10.500} n={cost} />
       {points > 0 && <G><Rect x={27} y={2.500} width={24.500} height={15} rx={7.500} fill={color.paper} /><Num x={33.500} y={10} s={11.500}>{points}</Num><Put x={43.500} y={9.500} k={0.56}><Fruit /></Put></G>}
-      {once && <Thing g={once} x={27} y={33 + mid} k={0.95} />}
+      {once && <G><Path d="M6.500 0 0.500 8.500H5L4 15l6.500-9H6Z" transform={`translate(8 ${26 + mid})`} fill={color.pandan} /><Thing g={once} x={34} y={33 + mid} k={0.95} /></G>}
       {each && <G>
         <Rect x={6} y={44 - mid} width={42} height={23} rx={8} fill="#DDF0DF" />
         <Loop x={17.500} y={55.500 - mid} />
@@ -325,14 +352,15 @@ const Credits = () => (
 );
 const Shelf = () => (
   <Scene box="0 6 272 166">
-    <Rect x={10} y={62} width={252} height={90} rx={8} fill={color.boxIn} />
+    <Rect x={10} y={52} width={252} height={96} rx={18} fill="#2C8A60" />
     <OrderCard x={16} y={63} t={null} cost={1} points={1} once="either" />
     <OrderCard x={78} y={40} t={1} cost={3} points={3} once="either" />
     <OrderCard x={78} y={63} t={0} cost={4} points={5} each="bridge" />
     <OrderCard x={140} y={63} t={2} cost={3} points={3} once="either" each="block" />
     <OrderCard x={202} y={63} t={null} cost={2} points={2} once="either" />
-    <Path d="M10 136H262V158a12 12 0 0 1-12 12H22a12 12 0 0 1-12-12Z" fill={color.box} />
-    <Rect x={4} y={132} width={264} height={12} rx={6} fill={color.boxLip} />
+    <Rect x={4} y={132} width={264} height={38} rx={19} fill="#7A4B2C" /><Rect x={4} y={132} width={264} height={20} rx={10} fill="#A56C40" />
+    <Ellipse cx={253} cy={151} rx={13} ry={18} fill={color.boxLip} /><Ellipse cx={253} cy={151} rx={7.500} ry={11} fill="none" stroke="#B97F4C" strokeWidth={2} /><Ellipse cx={253} cy={151} rx={2.200} ry={3.500} fill="#B97F4C" />
+    <Path d="M12 137c0-6 8-8 13-5 8-5 18-4 22 1 8-3 14 0 14 5-6 0-7 6-13 4-6 4-12 3-17 0-8 3-18 2-19-5Z" fill="#7DBB5A" />
     <Rect x={78} y={147} width={116} height={20} rx={10} fill="#DDF0DF" />
     <Loop x={94} y={157} /><Thing g="block" x={118} y={157} /><Thing g="block" x={140} y={157} /><Thing g="bridge" x={168} y={158} />
     <Thing g="bridge" x={105} y={22} k={1.250} /><Thing g="block" x={167} y={44} k={1.250} />
@@ -389,7 +417,7 @@ export const figures: { Art: () => ReactNode; label: string }[] = [
   { Art: Bridge, label: 'An arch four squares long, one foot on a tall block and the other on three blocks. A block over its middle is crossed out.' },
   { Art: Climb, label: 'Three arches, each higher than the last, turning two corners from light green ground up to a light green sprout.' },
   { Art: Credits, label: 'Two arches and the highest dark green sprout earn three credits. They buy one dark green card for three, or two any-colour cards for one and two.' },
-  { Art: Shelf, label: 'A cardboard shelf with a card in all four places that brings two blocks and an arch every turn. In the second place a light green card covers a dark green one, whose three bananas still show. The light green and gold cards deliver every turn.' },
+  { Art: Shelf, label: 'A mossy log with a card in all four places that brings two blocks and an arch every turn. In the second place a light green card covers a dark green one, whose three bananas still show. The light green and gold cards deliver every turn.' },
   { Art: Five, label: 'A stack of five blocks beside a bonus card worth four bananas.' },
   { Art: Visit, label: 'Lotong the monkey sits on the free end of an arch, across from a gold sprout, worth two bananas.' },
   { Art: Win, label: 'Two equal bowls of bananas, with Lotong and a crown at the winning one.' },

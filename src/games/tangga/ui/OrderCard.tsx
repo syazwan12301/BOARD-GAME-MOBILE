@@ -1,12 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { PawPrint } from '../../../components/Box';
 import { Press } from '../../../components/Press';
 import { Txt } from '../../../components/Txt';
 import { color, font } from '../../../theme';
 import { tints } from '../look';
-import type { Card, Gift, Tint } from '../types';
+import type { Card, Gift } from '../types';
 import { BlockIcon, BridgeIcon, Banana, TallIcon } from './Figures';
+import { CardArt } from './Jungle';
 
 const many = (n: number, one: string) => n > 0 && `${n} ${one}${n > 1 ? 's' : ''}`;
 const list = (g: Gift) => [g.any && `${g.any} blocks or arches`, many(g.block, 'block'), g.bridge > 0 && `${g.bridge} ${g.bridge > 1 ? 'arches' : 'arch'}`, many(g.tall, 'tall block')].filter(Boolean);
@@ -60,22 +60,35 @@ export const Coin = ({ n, size }: { n: number; size: number }) => (
   </View>
 );
 
+/** One line of a card: what it gives, and whether that is once or every turn. */
+function Supply({ gift, each, height }: { gift: Gift; each?: boolean; height: number }) {
+  const n = gift.block + gift.bridge + gift.tall, icon = height * 0.56, none = isEmpty(gift);
+  return (
+    <View style={[styles.supply, { height, opacity: none ? 0.55 : 1 }]}>
+      <View style={{ width: height * 0.82, alignItems: 'center' }}>
+        {each ? <Loop size={height * 0.44} /> : <Bolt size={height * 0.5} />}
+        <Txt maxFontSizeMultiplier={1} numberOfLines={1} style={{ fontSize: height * 0.25, lineHeight: height * 0.32 }}>{each ? 'repeat' : 'once'}</Txt>
+      </View>
+      <View style={styles.fill}><Pieces gift={gift} size={icon * (n > 3 ? 0.72 : n > 2 ? 0.86 : 1)} /></View>
+    </View>
+  );
+}
 /**
- * One card, small enough for all six to stand side by side: its price on the ground colour it needs, what it brings
- * (loop: every turn, bolt: once), and its bananas. The cat reads out the rest of whichever card is touched.
+ * One card, laid out like the printed ones: price top left, bananas top right, then what it brings at once and what
+ * it brings every turn, on the ground it needs. Any-ground cards bring nothing every turn.
  */
 export function OrderCard({ card, width, height, picked, open, dim, onPress }: { card: Card; width: number; height: number; picked?: boolean; open?: boolean; dim?: boolean; onPress: () => void }) {
-  const grounds = card.tint === null ? [0, 1, 2] as Tint[] : [card.tint], daily = !isEmpty(card.each), k = height / 70;
+  const tab = height * 0.3, row = height * 0.27;
   return (
-    <Press quiet onPress={onPress} accessibilityLabel={describe(card)} accessibilityState={{ selected: !!picked }} wrapStyle={{ width, opacity: dim && !open ? 0.5 : 1 }}>
-      <View style={[styles.card, { height, borderColor: picked ? color.bell : open ? color.inkSoft : color.paper }]}>
-        <View style={[styles.price, { height: 25 * k }]}>
-          <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>{grounds.map((g) => <View key={g} style={{ flex: 1, backgroundColor: tints[g].base }} />)}</View>
-          <Coin n={card.cost} size={21 * k} />
-          {(picked || daily || !isEmpty(card.once)) && <View style={[styles.sign, { width: 17 * k, height: 17 * k }]}>{picked ? <PawPrint size={12 * k} /> : daily ? <Loop size={11 * k} /> : <Bolt size={12 * k} />}</View>}
+    <Press quiet onPress={onPress} accessibilityLabel={describe(card)} accessibilityState={{ selected: !!picked }}>
+      <View style={[styles.card, { width, height, borderColor: picked || open ? color.bell : color.paper }]}>
+        <View style={StyleSheet.absoluteFill}><CardArt tint={card.tint} cost={card.cost} width={width - 6} height={height - 6} /></View>
+        <View style={[styles.tab, { left: 0, height: tab, width: tab * 0.94, borderBottomRightRadius: 12 }]}><Coin n={card.cost} size={tab * 0.76} /></View>
+        <View style={[styles.tab, { right: 0, height: tab, width: tab * 0.94, borderBottomLeftRadius: 12 }]}>
+          <Txt maxFontSizeMultiplier={1} style={{ fontFamily: font.display, fontSize: tab * 0.46, lineHeight: tab * 0.5 }}>{card.points}</Txt><Banana size={tab * 0.44} />
         </View>
-        <View style={styles.fill}><Pieces gift={daily ? card.each : card.once} size={13 * k} /></View>
-        <Points n={card.points} size={15 * k} />
+        <View style={{ gap: height * 0.03, padding: 4 }}><Supply gift={card.once} height={row} /><Supply each gift={card.each} height={row} /></View>
+        {dim && !open && <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20, 75, 54, 0.45)' }]} />}
       </View>
     </Press>
   );
@@ -85,8 +98,8 @@ const styles = StyleSheet.create({
   one: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   none: { width: 14, height: 3, borderRadius: 2, backgroundColor: color.inkSoft, opacity: 0.4 },
   coin: { backgroundColor: color.bell, borderColor: color.mango, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 14, overflow: 'hidden', borderWidth: 3, backgroundColor: color.paper },
-  price: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, borderRadius: 10, overflow: 'hidden' },
-  sign: { borderRadius: 9, backgroundColor: color.paper, alignItems: 'center', justifyContent: 'center' },
+  card: { overflow: 'hidden', borderWidth: 3, borderRadius: 14, justifyContent: 'flex-end', backgroundColor: color.paper, boxShadow: '0 3px 0 rgba(8, 48, 34, 0.35)' },
+  tab: { position: 'absolute', top: 0, backgroundColor: color.paper, alignItems: 'center', justifyContent: 'center' },
+  supply: { flexDirection: 'row', alignItems: 'center', borderRadius: 9, paddingHorizontal: 2, backgroundColor: color.paper },
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

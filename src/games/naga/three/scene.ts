@@ -48,6 +48,8 @@ const stuff: Paint[] = [inks('#D8434F', '#F7ABA0', '#7E2531'), inks('#F0B02E', '
 const wood = inks('#A97C4E', '#DDB982', '#7C5533'), stone = inks('#B9ACB0', '#EFE6DA', '#7D6F78'), dull = inks('#6E6272', '#8C8090', '#4B4152'), back = inks('#2F7F83', '#F4E9CF', '#1D4F55'), brass = inks('#8C5A22', '#FFC46A', '#6B431D'), iron = inks('#4A3A52', '#6B5A70', '#2E2236');
 const leaf = inks('#2F5B3C', '#9DB65A', '#3D2C28'), bush = inks('#23503F', '#86B26A', '#33251F'), fir = inks('#1C3F43', '#5E9A74', '#3A2830'), bark = inks('#5D4436', '#8A6A50', '#4B352C'), gilt = inks('#F2B53C', '#FFE7A8', '#8C5A22');
 const crag: Paint[] = [inks('#4A2A3C', '#94606C', '#3A2030'), inks('#533B32', '#A07C58', '#3E2A22'), inks('#352B50', '#75669C', '#291F40')], tints: V3[] = ['#E0455E', '#F2A52E', '#9468E0'].map(rgb);
+/** Boulders that wait to be dug: quieter than anything that lives here. */
+const heap = crag.map((p) => p.map((q) => q.map((v) => v * 0.84) as V3) as Paint);
 /** What grows in a space once it is dug, by the look of its cave card. */
 const looks: { mesh: PropName; paint: Paint }[] = [
   { mesh: 'gem', paint: inks('#6A3FB4', '#D9B4FF', '#4A2B80') }, { mesh: 'cap', paint: inks('#C23A4C', '#FFB08C', '#8A2F35') }, { mesh: 'fern', paint: inks('#1F6152', '#8FCF8A', '#2C5A4F') },
@@ -68,13 +70,13 @@ const dressing: readonly Item[] = (() => {
     for (const x of [-COL, 0, COL]) put(brass, 'lantern', [x, y + 0.98, zc - 0.52], 0.86, 0, { shine: 1, sway: 0.5 });
     for (const x of [-5.15, -2.72, -1.86, 0.45, 1.84, 2.76, 4.62]) if (r() < 0.8) put(leaf, 'vine', [x + r() * 0.1, crown(c, x) - 0.12, zc - 0.94], 0.75 + r() * 0.4, (r() - 0.5) * 0.3, { sway: 0.8 });
     for (const x of [-4.55, -0.42, 4.85]) put(bark, 'root', [x + r() * 0.2, crown(c, x) - 0.16, zc - 0.93], 0.7 + r() * 0.25, (r() - 0.5) * 0.4);
-    for (let i = 0; i < 4; i++) put(crag[c], 'drip', [X0 + i * COL + (r() - 0.5) * 0.1, y + 1.02, zc - 0.99], 1.05 + r() * 0.3, r() < 0.5 ? 0 : 0.2);
+    for (let i = 0; i < 4; i++) put(inks('#1E1220', '#3A2433', '#1E1220'), 'drip', [X0 + i * COL + (r() - 0.5) * 0.1, y + 1.02, zc - 0.99], 1.05 + r() * 0.3, r() < 0.5 ? 0 : 0.2);
     for (let i = 0; i < 9; i++) { const x = -5.9 + r() * 11.6; if (c < 2 && x > 5.1) continue; put(leaf, 'tuft', [x, y - 0.03, zc + 1.66 + r() * 0.1], 0.62 + r() * 0.5, r() * 6, { sway: 1 }); }
     for (const x of [-4.62, -2.3, 0, 2.3, 4.55]) for (const d of [-0.16, 0.2]) if (r() < 0.75) put(r() < 0.6 ? leaf : bush, r() < 0.6 ? 'tuft' : 'fern', [x + d, y, zc - 0.74 + r() * 0.08], 0.6 + r() * 0.35, r() * 6, { sway: 1 });
     for (let i = 0; i < 7; i++) { const x = -5.7 + r() * 11.2; put(leaf, 'tuft', [x, crown(c, x) - 0.08, zc - 1.2 - r() * 0.2], 0.6 + r() * 0.5, r() * 6, { sway: 1 }); }
     // The two ends of a ledge are closed by boulders and firs, so it reads as cut from a mountain.
     for (const e of [-1, 1]) {
-      put(crag[c], 'rock', [e * 6.35, y + 0.25, zc - 1.0], 1.9, r() * 6); put(crag[c], 'rock', [e * 6.75, y - 0.1, zc + 0.2], 1.35, r() * 6); put(crag[c], 'rock', [e * 6.5, y - 0.25, zc + 1.45], 1.1, r() * 6);
+      put(crag[c], 'rock', [e * 6.42, y + 0.3, zc - 1.05], 1.5, r() * 6); put(crag[c], 'rock', [e * 6.3, y + 0.95, zc - 1.2], 0.9, r() * 6); put(crag[c], 'rock', [e * 6.75, y - 0.1, zc + 0.3], 1.2, r() * 6); put(crag[c], 'rock', [e * 6.45, y - 0.3, zc + 1.45], 1.0, r() * 6); put(crag[c], 'rock', [e * 6.3, y - 0.05, zc - 0.35], 0.6, r() * 6);
       put(fir, 'tree', [e * 6.95, y - 0.1, zc - 0.5], 1.25 + r() * 0.35, r() * 6, { sway: 0.5 }); put(fir, 'tree', [e * 7.7, y - 0.7, zc + 0.75], 1.3 + r() * 0.4, r() * 6, { sway: 0.5 }); put(bush, 'fern', [e * 6.2, y + 0.02, zc + 0.95], 0.9, r() * 6, { sway: 1 });
     }
     put(looks[[1, 4, 0][c]].paint, looks[[1, 4, 0][c]].mesh, [-5.95, y, zc - 0.55], 0.9, 1, { shine: 1.7 });
@@ -84,9 +86,12 @@ const dressing: readonly Item[] = (() => {
   put(crag[1], 'rock', [5.2, RISE, Z0 + ROW + 0.62], 0.42, 1); put(crag[1], 'rock', [6.1, RISE + 0.02, Z0 + ROW - 0.1], 0.5, 3); put(bush, 'fern', [5.12, RISE, Z0 + ROW + 0.35], 0.6, 2, { sway: 1 });
   put(iron, 'fire', [5.72, 0, 4.12], 0.92, 0, { shine: 1, paint: [rgb('#5B4C5E'), rgb('#FF8A2E'), rgb('#5D3A28')] });
   put(looks[0].paint, 'gem', [5.95, 0, 2.42], 0.95, 0.6, { shine: 1.7 }); put(leaf, 'tuft', [5.0, 0, 5.0], 0.8, 1, { sway: 1 });
+  for (const c of [0, 1, 2]) for (const x of [-COL, 0, COL]) { put(leaf, 'tuft', [x + (r() - 0.5) * 0.12, (2 - c) * RISE, Z0 + c * ROW - 0.22 + r() * 0.1], 0.5 + r() * 0.2, r() * 6, { sway: 1 }); }
+  // The near slope, close under the lowest path: ferns, stones and small lights in the grass.
+  for (let i = 0; i < 34; i++) { const x = -6.4 + (i / 33) * 12.8 + (r() - 0.5) * 0.3, z = 5.25 + r() * 0.95, y = -0.16 - 0.34 * (z - 4.95) ** 1.3, k = r(); if (k < 0.36) put(bush, 'fern', [x, y, z], 0.75 + r() * 0.5, r() * 6, { sway: 1 }); else if (k < 0.6) put(leaf, 'tuft', [x, y, z], 0.9 + r() * 0.6, r() * 6, { sway: 1 }); else if (k < 0.8) put(crag[2], 'rock', [x, y, z], 0.3 + r() * 0.4, r() * 6); else put(looks[r() < 0.5 ? 0 : 3].paint, r() < 0.5 ? 'cap' : 'gem', [x, y, z], 0.55 + r() * 0.35, r() * 6, { shine: 1.7 }); }
   // Down the slope in front, up behind, and out to the sides.
   const place = (x: number, z: number) => { const df = Math.max(z - 4.95, 0), dx = Math.max(Math.abs(x) - 6.12, 0), db = Math.max(-4.7 - z, 0); return (z < -4.7 ? 3.1 : z < -1.6 ? 2.2 : z < 1.7 ? 1.05 : -0.1) - 0.42 * dx ** 1.35 - 0.34 * df ** 1.3 - 0.9 * db ** 1.1; };
-  for (let i = 0; i < 46; i++) { const x = -7.6 + (i / 45) * 15.2 + (r() - 0.5) * 0.7, z = 5.75 + r() * 2.6 + (Math.abs(x) > 5.5 ? 0 : 0.35), y = place(x, z) - 0.12; const k = r(); if (k < 0.55) put(fir, 'tree', [x, y - 0.35, z + 0.9], 0.75 + r() * 0.55, r() * 6, { sway: 0.5 }); else if (k < 0.75) put(crag[2], 'rock', [x, y, z], 0.55 + r() * 0.9, r() * 6); else put(bush, 'fern', [x, y + 0.02, z], 0.9 + r() * 0.6, r() * 6, { sway: 1 }); }
+  for (let i = 0; i < 46; i++) { const x = -7.6 + (i / 45) * 15.2 + (r() - 0.5) * 0.7, z = 5.75 + r() * 2.6 + (Math.abs(x) > 5.5 ? 0 : 0.35), y = place(x, z) - 0.12; const k = r(); if (k < 0.55) put(fir, 'tree', [x, y - 0.35, z + 0.9], 0.75 + r() * 0.55, r() * 6, { sway: 0.5 }); else if (k < 0.75) put(crag[2], 'rock', [x, y, z], 0.35 + r() * 0.5, r() * 6); else put(bush, 'fern', [x, y + 0.02, z], 0.9 + r() * 0.6, r() * 6, { sway: 1 }); }
   for (let i = 0; i < 22; i++) { const x = -7.2 + (i / 21) * 14.4 + (r() - 0.5) * 0.4, z = -5.7 - r() * 1.4; put(fir, 'tree', [x, place(x, z) - 0.55 - r() * 0.3, z], 1.0 + r() * 0.5, r() * 6, { sway: 0.5 }); }
   return out;
 })();
@@ -122,8 +127,8 @@ export class HillScene {
   /** Light in every space, where it is going, and what a hit adds for a moment. */
   private lit = new Float32Array(12); private goal = new Float32Array(12); private flash = new Float32Array(12); private shown = new Float32Array(12);
   private day = new Float32Array(days[0]); private was = new Float32Array(days[0]); private to = 0; private dayT = 1;
-  private dirty = true; private lively = true; private since = 1; private clock = 0; private drawn = new Float32Array(16); private owner = -1; private pushT = 9;
-  private walker = { from: campAt, to: campAt, t: 1, last: 1, paint: stone, face: 0 }; private trail: V3[] = []; private stood: { c: number; k: number } | null = null;
+  private dirty = true; private lively = true; private since = 1; private clock = 0; private drawn = new Float32Array(16); private owner = -1; private placed = -1; private pushT = 9;
+  private walker = { from: campAt, to: campAt, t: 1, last: 1, paint: stone, face: 0 }; private trail: V3[] = []; private pace = STRIDE; private stood: { c: number; k: number } | null = null;
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private elevation: number; private horizon = 0.8;
 
   constructor(gl: GL, private opts: { bg: string; elevation?: number; bare?: boolean; post?: boolean }) {
@@ -139,6 +144,8 @@ export class HillScene {
     this.grain = this.picture(N, N, px, false);
     this.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
+  /** Turn Reduce Motion on or off. */
+  quiet(on: boolean) { this.calm = on; this.vfx.calm = on; this.dirty = true; }
   private picture(w: number, h: number, px: Uint8Array, clampIt: boolean) {
     const gl = this.gl, tex = gl.createTexture()!, wrap = clampIt ? gl.CLAMP_TO_EDGE : gl.REPEAT;
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -171,14 +178,14 @@ export class HillScene {
    * News on the same hill is played out from `moments`: the cause first, then what it earned.
    */
   sync(s: Hill, who: number, coat: string, opts: { still?: boolean; moments?: Moment[] } = {}) {
-    const at_once = opts.still || this.owner !== who, want = this.lay(s.keepers[who]), old = this.items;
+    const at_once = opts.still || this.owner !== who, moved = this.owner !== who, want = this.lay(s.keepers[who]), old = this.items;
     this.finish(at_once);
     this.owner = who; this.walker.paint = [rgb(coat), rgb('#FFF6E6'), rgb('#C4483F')]; this.dirty = true; this.items = want;
     this.dug = s.keepers[who].rooms.map((row) => row.map((r) => r.cave !== null));
     s.keepers[who].rooms.forEach((row, c) => row.forEach((r, i) => { this.goal[c * 4 + i] = r.cave === null ? 0.05 : r.dragon === null ? 0.72 : 1; }));
     this.vfx.calm = this.calm; this.vfx.ambient({ round: s.round, caves: this.dug });
     this.sun(s.round, this.owner < 0 || !old.size);
-    if (at_once) { this.lit.set(this.goal); this.flash.fill(0); this.trail = []; this.stood = null; this.walker = { ...this.walker, from: campAt, to: campAt, t: 1 }; return; }
+    if (at_once) { this.lit.set(this.goal); this.flash.fill(0); this.placed = this.clock; if (moved) this.stand(null); else if (this.stood) this.stand(this.stood); return; }
     this.stage(want, old, opts.moments ?? [], who);
   }
   /** The time of day follows the rounds, and takes two seconds to turn. */
@@ -216,7 +223,7 @@ export class HillScene {
       if (k.startsWith('dragon')) { it.style = 'leap'; it.wait = hits.get(spot) ?? it.wait; it.from = [it.at[0], it.at[1] + 0.05, it.at[2] - 0.95]; }
       else if (/^(egg|campegg)/.test(k)) { it.style = 'arc'; it.from = [it.at[0] * 0.98, it.at[1] + 1.9, it.at[2] - 0.5]; it.wait = turn; turn += gap; }
       else if (k.startsWith('store')) { const w = this.walker.to; it.style = 'arc'; it.from = [mix(it.at[0], w[0], 0.35), it.at[1] + 1.5, it.at[2] + 1.5]; it.wait = turn; turn += gap; }
-      else if (k.startsWith('under')) { it.style = 'arc'; it.from = [it.at[0], it.at[1] + 0.9, it.at[2] + 1.3]; it.wait = turn; turn += gap; }
+      else if (k.startsWith('under')) { it.style = 'arc'; it.from = [it.at[0], it.at[1] + 0.04, it.at[2] + 0.95]; it.wait = turn; turn += gap; }
       else if (k.startsWith('sign') || k.startsWith('stone')) it.style = 'soak';
       else if (k.startsWith('nest')) it.wait = (hits.get(spot) ?? 0) + 0.3;
       if (this.calm) it.style = 'soak';
@@ -252,7 +259,7 @@ export class HillScene {
     const out = new Map<string, Item>(), put = (id: string, it: Item, more: Partial<Item> = {}) => out.set(id, { ...it, ...more });
     k.rooms.forEach((row, c) => row.forEach((r, i) => {
       const [x, y, z] = spaceAt(c, i), id = `${c}${i}`;
-      if (r.cave === null) { put(`rock${id}`, still(crag[c], 'scree', [x, y - 0.03, z - 0.12], 0.94, i * 0.4 + c * 0.3 - 0.6, i * 3 + c)); return; }
+      if (r.cave === null) { put(`rock${id}`, still(heap[c], 'scree', [x, y - 0.03, z - 0.12], 0.94, i * 0.4 + c * 0.3 - 0.6, i * 3 + c)); return; }
       const look = looks[r.cave < 0 ? [1, 4, 0][c] : ((r.cave * 7) % 5)], leafy = look.mesh === 'fern', more = { shine: leafy ? 0 : 1.75, sway: leafy ? 1 : 0 };
       put(`grow${id}`, still(look.paint, look.mesh, [x - 0.86, y, z - 0.48], 0.86, i + c, i + c), more); put(`grew${id}`, still(look.paint, look.mesh, [x + 0.88, y, z - 0.54], 0.62, i * 2 + 1, i), more);
       if (r.dragon === null) return;
@@ -285,9 +292,12 @@ export class HillScene {
     const on = (c: number, k: number): V3 => { const p = stoneAt(c, k); return [p[0], p[1], p[2] + 0.1]; };
     if (!at) { this.trail = []; this.walker = { ...this.walker, from: campAt, to: campAt, t: 1, face: 0 }; return; }
     const same = was?.c === at.c && was.k <= at.k, first = same ? on(at.c, was.k) : mouthAt(at.c), go = Array.from({ length: at.k - (same ? was.k : -1) }, (_, i) => on(at.c, at.k - i)).reverse();
-    if (this.calm) { this.trail = []; this.walker = { ...this.walker, from: on(at.c, at.k), to: on(at.c, at.k), t: 1 }; return; }
+    if (this.calm || this.placed === this.clock) { this.trail = []; this.walker = { ...this.walker, from: on(at.c, at.k), to: on(at.c, at.k), t: 1 }; return; }
     // Between caves it does not climb about: it is simply at the next mouth.
     if (!same) { this.walker = { ...this.walker, from: first, to: first, t: 1 }; this.trail = go; } else this.trail.push(...go);
+    // However far it has to go, it is there in a second and a bit.
+    let all = 0, p = this.walker.to; for (const q of this.trail) { all += Math.hypot(q[0] - p[0], q[2] - p[2]); p = q; }
+    this.pace = Math.max(STRIDE, all / 1.2);
   }
   resize(w: number, h: number) {
     if (!w || !h || (w === this.w && h === this.h)) return;
@@ -353,9 +363,8 @@ export class HillScene {
       if (Math.floor(w.t * n) > foot) this.burst('step', [mix(w.from[0], w.to[0], w.t), mix(w.from[1], w.to[1], w.t) + 0.02, mix(w.from[2], w.to[2], w.t)]);
       if (w.t === 1 && this.stood) { const { c } = this.stood, k = Math.round((w.to[0] - X0) / COL + 0.5) - 1; if (k >= 0 && k < 4) { this.lift(c, k, 0.6); this.play(`dragon${c}${k}:`, 'wake'); } }
     } else if (this.trail.length) {
-      const all = this.trail.reduce((n, p, i) => n + Math.hypot(p[0] - (this.trail[i - 1] ?? w.to)[0], p[2] - (this.trail[i - 1] ?? w.to)[2]), 0), to = this.trail.shift()!, far = Math.hypot(to[0] - w.to[0], to[2] - w.to[2]);
-      // However far it has to go, it is there in a second and a bit.
-      this.walker = { ...w, from: w.to, to, t: 0, last: Math.max(0.1, far / Math.max(STRIDE, all / 1.25)), face: Math.atan2(to[0] - w.to[0], to[2] - w.to[2]) };
+      const to = this.trail.shift()!, far = Math.hypot(to[0] - w.to[0], to[2] - w.to[2]);
+      this.walker = { ...w, from: w.to, to, t: 0, last: Math.max(0.1, far / this.pace), face: Math.atan2(to[0] - w.to[0], to[2] - w.to[2]) };
     }
   }
 
@@ -383,14 +392,14 @@ export class HillScene {
       else if (it.style === 'leap') {
         // A breath in the glow of the cave first, then out in one bound.
         const g = clamp((t - 0.2) / 0.8), e = g * g * (2.2 - 1.2 * g); solid *= clamp(t / 0.22); x = mix(it.from[0], x, e); z = mix(it.from[2], z, ease(g)); y = mix(it.from[1], y, g) + 1.05 * 4 * g * (1 - g); size *= mix(0.62, 1, ease(clamp(t * 1.4)));
-        squash = t < 0.2 ? 1 - 0.14 * Math.sin((t / 0.2) * Math.PI * 0.5) : 1 + 0.10 * Math.sin(g * Math.PI); flash = 0.7 * (1 - t);
-      } else if (it.style === 'arc') { const e = t; x = mix(it.from[0], x, 1 - (1 - e) ** 2); z = mix(it.from[2], z, 1 - (1 - e) ** 2); y = mix(it.from[1], y, e * e) + 0.35 * 4 * e * (1 - e); size *= mix(0.5, 1, clamp(e * 2.5)); solid *= clamp(e * 5); flash = 0.35 * (1 - e); }
+        squash = t < 0.2 ? 1 - 0.14 * Math.sin((t / 0.2) * Math.PI * 0.5) : 1 + 0.10 * Math.sin(g * Math.PI); flash = 0.45 * (1 - t);
+      } else if (it.style === 'arc') { const e = t; x = mix(it.from[0], x, 1 - (1 - e) ** 2); z = mix(it.from[2], z, 1 - (1 - e) ** 2); const low = it.mesh === 'slab'; y = mix(it.from[1], y, e * e) + (low ? 0.02 : 0.35) * 4 * e * (1 - e); if (!low) size *= mix(0.5, 1, clamp(e * 2.5)); solid *= clamp(e * (low ? 2.5 : 5)); flash = low ? 0 : 0.35 * (1 - e); }
       else { const e = 1 - (1 - t) ** 3; size *= Math.max(0.02, e * (1 + 0.14 * Math.sin(e * Math.PI))); }
-    } else if (it.rest < 1) { const r = it.rest, big = it.style === 'leap' ? 0.17 : it.style === 'arc' ? 0.13 : 0; squash = 1 - big * Math.exp(-r * 4.5) * Math.cos(r * 9.5); flash = it.style === 'leap' ? 0.35 * (1 - r) ** 3 : 0; }
+    } else if (it.rest < 1) { const r = it.rest, big = it.style === 'leap' ? 0.17 : it.style === 'arc' && it.mesh !== 'slab' ? 0.13 : 0; squash = 1 - big * Math.exp(-r * 4.5) * Math.cos(r * 9.5); flash = it.style === 'leap' ? 0.35 * (1 - r) ** 3 : 0; }
     if (it.mesh === 'sign') { this.put('sign').add(x, y, z, size, 0, solid, 0, it.shine, it.paint); return; }
     const a = this.acts.get(k), high = clamp(1 - (y - it.at[1]) / 1.6);
     this.put(it.mesh).add(x, y, z, size, it.yaw, solid, it.seed, it.shine, it.paint, a ? ACTS[a.act].id : 0, a ? a.t : 0, it.seed * 0.37, (it.alive ? 1 : it.sway) * calm, squash, flash);
-    if (it.alive) this.shade(x, it.at[1] + 0.03, z, 1.75 * it.size * mix(0.7, 1, high), 0.86 * high * clamp(t * 3));
+    if (it.alive) this.shade(x, it.at[1] + 0.03, z, 1.75 * it.size * mix(0.7, 1, high), 0.74 * high * clamp(t * 3));
     else if (it.mesh === 'scree') this.shade(x, it.at[1] + 0.055, z + 0.05, 2.0, 0.7);
     else if (it.mesh === 'puck' && k.startsWith('stone')) this.shade(x, y + 0.045, z + 0.02, 0.78, 0.55 * solid);
     else if (it.mesh === 'nest') this.shade(x, y + 0.02, z, 0.62, 0.5);
@@ -473,7 +482,7 @@ export class HillScene {
   /** Give everything back to the GPU. Nothing is drawn after this. */
   dispose() {
     if (this.dead) return;
-    const gl = this.gl; this.dead = true; this.bloom?.dispose();
+    const gl = this.gl; this.dead = true; this.bloom?.dispose(); (this.vfx as { dispose?: () => void }).dispose?.();
     for (const m of Object.values(this.mesh)) { gl.deleteVertexArray(m.vao); for (const b of m.buffers) gl.deleteBuffer(b); }
     this.mesh = {}; for (const t of [this.tex, this.grain]) gl.deleteTexture(t);
     for (const p of [this.figure, this.ground, this.flat, this.sky, this.air]) if (p) gl.deleteProgram(p.p);

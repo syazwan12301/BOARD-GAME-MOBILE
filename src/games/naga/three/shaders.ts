@@ -58,7 +58,7 @@ vec3 spill(vec3 p, vec3 N, float row) {
     float i = i0 + float(j); if (i < 0.0 || i > 3.0) continue;
     float a = i < 0.5 ? lit.x : i < 1.5 ? lit.y : i < 2.5 ? lit.z : lit.w;
     vec3 L = vec3(-3.45 + i * 2.3, top + 0.5, zc - 1.12) - p; float d = dot(L, L);
-    s += a * flicker(i + row * 4.0) * (0.25 + 0.75 * clamp(dot(N, L) / sqrt(d) * 0.8 + 0.3, 0.0, 1.0)) / (0.16 + d * d * 0.55 + d * 0.35);
+    s += a * flicker(i + row * 4.0) * (0.10 + 0.90 * clamp(dot(N, L) / sqrt(d) * 0.8 + 0.3, 0.0, 1.0)) / (0.16 + d * d * 0.55 + d * 0.35);
   }
   vec3 A = vec3(clamp(floor(p.x / 2.3 + 0.5), -1.0, 1.0) * 2.3, top + 0.66, zc - 0.55) - p; float e = dot(A, A);
   return tintOf(row) * s * POWER.x + vec3(1.0, 0.50, 0.16) * POWER.y * flicker(A.x + row) * (0.3 + 0.7 * clamp(dot(N, A) / sqrt(e) + 0.2, 0.0, 1.0)) / (0.10 + e * 2.4);
@@ -125,7 +125,7 @@ export const screenVert = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec4 aPos;
 out vec2 vUv;
-void main() { vec2 q = aPos.xz * 32.0; vUv = q * 0.5 + 0.5; gl_Position = vec4(q, 0.99999, 1.0); }`;
+void main() { vec2 q = aPos.xz * 32.1; vUv = q * 0.5 + 0.5; gl_Position = vec4(q, 0.99999, 1.0); }`;
 
 const head = /* glsl */ `#version 300 es
 precision highp float;
@@ -155,18 +155,18 @@ void main() {
   else base = vPose.w > 0.0 ? vBelly : vec3(0.99, 0.97, 0.93);
   float eye = step(0.72, w) * step(vPose.w, 0.0);
   // Pigment pools dark in places and thins in others.
-  base = lin(base); base *= mix(0.74, 1.16, b.x * 0.65 + g.x * 0.35) * (1.0 - 0.16 * smoothstep(0.62, 0.8, g.y) * (1.0 - eye));
+  base = lin(base); base *= mix(0.80, 1.14, b.x * 0.7 + g.x * 0.3) * (1.0 - 0.16 * smoothstep(0.62, 0.8, g.y) * (1.0 - eye));
   float ao = clamp(vAo, 0.0, 1.0), k = dot(N, KEYDIR), face = max(dot(N, V), 0.0);
-  float lit = smoothstep(-0.10, 0.62, k + (b.y - 0.5) * 0.34) * mix(0.55, 1.0, ao);
+  float lit = smoothstep(-0.10, 0.62, k + (b.y - 0.5) * 0.22) * mix(0.55, 1.0, ao);
   vec3 sky = mix(BOUNCE, FILL, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.35, 1.0, ao), L = KEY * lit + sky;
   // A thin warm band where light turns to shade, as skin and wax have.
   L += KEY * vec3(0.30, 0.07, 0.04) * smoothstep(0.0, 0.25, lit) * smoothstep(0.75, 0.25, lit);
   if (uStudio < 0.5) L += spill(vWorld, N, vRow) * 1.15;
-  vec3 c = base * L * (0.86 + 0.14 * uStudio);
+  vec3 c = base * L * 0.86;
   c = mix(c, base * base * 0.10, 0.55 * pow(1.0 - face, 3.2) * (1.0 - eye) * (1.0 - lit));
   // The rim cuts it out of the ground: key colour from behind, and the cave's own colour from below.
   float edge = pow(1.0 - face, 2.6) * (1.0 - eye), back = clamp(dot(N, normalize(vec3(0.62, 0.55, -0.62))) * 0.8 + 0.35, 0.0, 1.0);
-  c += RIM * edge * back * (0.35 + base * 0.9) * mix(0.4, 1.0, ao);
+  c += RIM * 1.4 * edge * back * (0.35 + base * 0.9) * mix(0.4, 1.0, ao);
   float sp = pow(max(dot(reflect(-KEYDIR, N), V), 0.0), eye > 0.5 ? 26.0 : 14.0); c += KEY * sp * (eye > 0.5 ? 0.9 : 0.10 * ao);
   if (vPose.w > 0.0) {
     float on = w > 0.87 ? min(vPose.w, 1.0) * 2.6 : max(0.0, vPose.w - 1.0) * (0.35 + 1.3 * smoothstep(0.05, 0.5, w)) * (0.55 + 0.45 * face);
@@ -175,7 +175,7 @@ void main() {
   c += (lin(vBelly) * 0.5 + vec3(0.5, 0.42, 0.3)) * vFx.y; glow = max(glow, vFx.y * 0.5);
   if (there < 0.999) { float line = smoothstep(-0.10, 0.0, soak); c = mix(c, vec3(1.6, 1.15, 0.6), line * 0.8); glow = max(glow, line * 0.7); }
   c = develop(c);
-  if (uStudio < 0.5) c = mix(c, FOG, 0.16 * smoothstep(1.5, -4.0, vWorld.z)) * corners();
+  if (uStudio < 0.5) c = mix(c, FOG, max(0.16 * smoothstep(1.5, -4.0, vWorld.z), 0.78 * smoothstep(0.3, 4.4, max(max(vWorld.z - 5.0, abs(vWorld.x) - 6.6), -4.9 - vWorld.z) + max(0.0, -0.4 - vWorld.y) * 0.3))) * corners();
   outColor = vec4(c, uStudio > 0.5 ? 1.0 : shine(glow));
 }`;
 
@@ -195,11 +195,11 @@ void main() {
   vec3 rock = mix(vec3(0.085, 0.060, 0.105), vec3(0.22, 0.17, 0.23), pool); rock = mix(rock, tint * mix(0.14, 0.52, strata), 0.55);
   float vein = abs(noise(p * vec3(1.9, 0.7, 1.9) + 3.0) - 0.5) + 0.05 * g.y; rock *= 1.0 - 0.62 * smoothstep(0.05, 0.012, vein) * (1.0 - flat_);
   // Moss on top: deep green that keeps a little of the ledge's colour.
-  vec3 green = mix(vec3(0.020, 0.075, 0.062), vec3(0.105, 0.20, 0.095), smoothstep(0.25, 0.85, pool)); green = mix(green, tint * 0.75, 0.24);
+  vec3 green = mix(vec3(0.020, 0.075, 0.062), vec3(0.105, 0.20, 0.095), smoothstep(0.25, 0.85, pool)); green = mix(green, tint * 0.45, 0.16);
   green = mix(green, vec3(0.24, 0.33, 0.13), 0.35 * smoothstep(0.5, 0.95, g.x) * smoothstep(0.4, 0.7, a.y));
   vec3 c;
   if (land > 0.5) {
-    c = mix(rock * mix(0.6, 0.35, a.y), green * 0.55, smoothstep(0.62, 0.86, N.y + (b.x - 0.5) * 0.4));
+    c = mix(rock * mix(0.45, 0.25, a.y), green * 0.42, smoothstep(0.62, 0.86, N.y + (b.x - 0.5) * 0.4));
     float far = max(max(abs(p.x) - 6.4, p.z - 5.2), -5.0 - p.z);
     gone = smoothstep(0.2, 4.4, far + (a.x - 0.5) * 2.4 + max(0.0, -p.y - 0.8) * 0.55);
     if (gone > 0.985) discard;
@@ -210,14 +210,14 @@ void main() {
     float crown = smoothstep(0.42, 0.72, N.y + (b.x - 0.5) * 0.5 + 0.55 * smoothstep(1.0, 1.35, h + 0.5 * (a.x - 0.5))) * step(0.35, h); c = mix(c, green, crown);
     float u = p.x + 3.45 - clamp(floor((p.x + 3.45) / 2.3 + 0.5), 0.0, 3.0) * 2.3, i = floor((p.x + 3.45) / 2.3 + 0.5);
     vec4 lits = row < 0.5 ? uLit[0] : row < 1.5 ? uLit[1] : uLit[2]; float lit = i < 0.5 ? lits.x : i < 1.5 ? lits.y : i < 2.5 ? lits.z : lits.w; if (i < -0.5 || i > 3.5) lit = 0.0;
-    float mouth = length(vec2(u / 0.93, (h - 0.3) / 0.83)) + 0.05 * (b.x - 0.5), in_ = smoothstep(1.0, 0.94, mouth) * step(p.z, zc - 0.62) * step(0.03, h);
+    float mouth = length(vec2(u / 0.93, (h - 0.3) / 0.83)) + 0.05 * (b.x - 0.5), in_ = smoothstep(1.0, 0.94, mouth) * step(zc - 1.67, p.z) * step(p.z, zc - 0.62) * step(0.03, h);
     float lip = smoothstep(0.075, 0.0, abs(mouth - 1.02)) * step(p.z, zc - 0.55) * step(0.05, h);
     c *= 1.0 - 0.75 * smoothstep(1.35, 0.98, mouth) * step(p.z, zc - 0.55) * step(0.05, h) * (1.0 - in_);
     if (in_ > 0.0) {
       // Inside: dark rock at the rim, and light welling up from deeper in.
       float deep = smoothstep(1.02, 0.12, length(vec2(u * 0.95, h - 0.34)) + 0.20 * (b.y - 0.5)), pulse_ = flicker(i + row * 4.0) * lit * POWER.x;
-      vec3 hole = rock * 0.12 + tintOf(row) * (0.02 + 0.10 * deep); vec3 fire = mix(tintOf(row), vec3(1.0, 0.80, 0.50), 0.30 * deep * deep) * (0.06 + 0.95 * deep * deep) * (0.62 + 0.5 * strata) * pulse_;
-      c = mix(c, hole, in_); glow = in_ * clamp(deep * pulse_ * 0.75, 0.0, 0.9); wet = in_; ao = mix(ao, 1.0, in_);
+      vec3 hole = rock * 0.12 + tintOf(row) * (0.02 + 0.10 * deep); vec3 fire = mix(tintOf(row), vec3(1.0, 0.80, 0.50), 0.07 * deep * deep) * (0.10 + 0.70 * deep * deep) * (0.55 + 0.6 * strata) * smoothstep(0.98, 0.50, h) * pulse_;
+      c = mix(c, hole, in_); glow = in_ * clamp(deep * pulse_ * 0.55 * smoothstep(0.98, 0.50, h), 0.0, 0.8); wet = in_; ao = mix(ao, 1.0, in_);
       c = c * (1.0 - in_) + in_ * hole + 0.0; vec3 e = fire * in_;
       c = develop(c * (KEY * 0.12 + FILL) * (1.0 - in_ * 0.4) + e + c * (1.0 - in_) * KEY * 0.4); c = mix(c, FOG, 0.10 * smoothstep(1.5, -4.0, p.z)) * corners();
       if (in_ > 0.6) { outColor = vec4(c, shine(glow)); return; }
@@ -238,10 +238,11 @@ void main() {
   float k = dot(N, KEYDIR), face = max(dot(N, V), 0.0), lit = smoothstep(-0.08, 0.72, k + (a.y - 0.5) * 0.45) * mix(0.3, 1.0, ao);
   // Clouds go over: large soft patches where the key is weaker.
   lit *= mix(0.45, 1.0, smoothstep(0.30, 0.62, noise(vec3(p.x * 0.22 - uTime * 0.03, p.z * 0.30, 2.0)) + 0.12));
+  if (land < 0.5 && row > 1.5) ao *= mix(1.0, 0.25, smoothstep(0.02, -0.12, p.y)); lit *= mix(0.25, 1.0, smoothstep(-0.35, 0.02, h));
   vec3 L = KEY * lit + mix(BOUNCE, FILL, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.25, 1.0, ao);
   if (land < 0.5) L += spill(p, N, row) * mix(0.6, 1.0, ao); 
-  c *= L; c += RIM * pow(1.0 - face, 3.0) * 0.16 * ao * (0.2 + c);
-  c = develop(c); float haze = land > 0.5 ? 0.55 * smoothstep(0.2, 6.0, max(max(abs(p.x) - 6.4, p.z - 5.0), 0.0)) : 0.0;
+  c *= L; c += RIM * pow(1.0 - face, 3.0) * 0.16 * ao * ao * (0.2 + c);
+  c = develop(c); float haze = land > 0.5 ? 0.80 * smoothstep(0.0, 4.2, max(max(abs(p.x) - 6.4, p.z - 5.0), 0.0) + (a.x - 0.5)) : 0.0;
   c = mix(c, FOG, max(haze, 0.17 * smoothstep(1.5, -4.0, p.z))) * corners();
   outColor = vec4(c, land > 0.5 ? 1.0 - gone : shine(glow));
 }`;
@@ -289,27 +290,27 @@ in vec2 vUv;
 out vec4 outColor;
 uniform vec4 uFar; uniform float uTime;
 ` + light + lib + finish + /* glsl */ `
-float crest(float x, float k) { float a = 1.0 - abs(2.0 * noise(vec3(x, k * 3.1, 0.5)) - 1.0), b = 1.0 - abs(2.0 * noise(vec3(x * 2.3 + 4.0, k * 3.1, 2.5)) - 1.0); return a * a * 0.68 + b * 0.22 + noise(vec3(x * 7.0, k, 4.5)) * 0.10; }
+float crest(float x, float k) { float a = 1.0 - abs(2.0 * noise(vec3(x, k * 3.1, 0.5)) - 1.0), b = 1.0 - abs(2.0 * noise(vec3(x * 2.3 + 4.0, k * 3.1, 2.5)) - 1.0); return a * a * 0.58 + b * 0.24 + (1.0 - abs(2.0 * noise(vec3(x * 5.3, k, 4.5)) - 1.0)) * 0.11 + noise(vec3(x * 14.0, k, 6.5)) * 0.07; }
 void main() {
   float asp = uFar.x, fit = 0.36 / clamp((1.0 - uFar.z) / asp, 0.085, 0.36), side = (vUv.x - 0.5) * min(asp, 1.4) * sqrt(fit), x = side + uFar.y, y = (vUv.y - uFar.z) / asp * fit + uFar.w; // shares of the width, squeezed when little sky shows
   float up = clamp(y / 0.42 + 0.06, 0.0, 1.0);
   vec3 c = up < 0.42 ? mix(LOW, MID, up / 0.42) : mix(MID, TOP, smoothstep(0.42, 1.0, up));
   vec2 q = vec2(side, y), sd = q - SUN.xy, md = q - MOON.xy;
-  float sr = length(sd); c += SHAFT * (0.55 * exp(-sr * 5.0) + 0.9 * smoothstep(0.062, 0.054, sr)) * SUN.z;
+  float sr = length(sd); c += SHAFT * (0.55 * exp(-sr * 5.0) + 0.9 * smoothstep(0.046, 0.041, sr)) * SUN.z;
   // Stars, in two sizes. Only where there is night.
   if (POWER.z > 0.02) { for (int i = 0; i < 2; i++) { float s = i == 0 ? 34.0 : 17.0; vec2 g = vec2(x, y) * s, id = floor(g); vec4 h = textureLod(uNoise, (id * 7.0 + float(i) * 31.0 + 0.5) / 256.0, 0.0); float d = length(fract(g) - 0.25 - h.xy * 0.5); c += vec3(0.92, 0.9, 1.0) * POWER.z * step(0.62, h.z) * smoothstep(i == 0 ? 0.10 : 0.075, 0.0, d) * (0.45 + 0.55 * noise(vec3(id, uTime * 0.6))) * smoothstep(0.05, 0.4, up); } }
-  float mr = length(md); if (MOON.z > 0.01) { float disc = smoothstep(0.071, 0.067, mr), pit = noise(vec3(md * 34.0, 1.0)); c += vec3(0.42, 0.46, 0.75) * exp(-mr * 6.5) * 0.75 * MOON.z; c = mix(c, vec3(0.98, 0.95, 0.86) * (0.84 + 0.2 * smoothstep(0.3, 0.6, pit)), disc * MOON.z); }
+  float mr = length(md); if (MOON.z > 0.01) { float disc = smoothstep(0.050, 0.047, mr), pit = noise(vec3(md * 34.0, 1.0)); c += vec3(0.42, 0.46, 0.75) * exp(-mr * 7.5) * 0.55 * MOON.z; c = mix(c, vec3(0.98, 0.95, 0.86) * (0.72 + 0.26 * smoothstep(0.3, 0.6, pit)), disc * MOON.z); }
   // Clouds in long strokes, bright on the side of the light.
   float drift = uTime * 0.004; vec3 cp = vec3(x * 2.1 + drift, y * 6.5, 1.0); vec2 w = noise2(cp); float cl = noise(cp + vec3(w * 1.3, 0.0)) * 0.6 + noise(vec3(x * 6.0 + drift * 2.0, y * 15.0, 3.0) + w.xyx) * 0.4, cl2 = noise(cp + vec3(w * 1.3 + vec2(0.16, -0.30), 0.0)) * 0.6 + 0.2;
   float body = smoothstep(0.46, 0.66, cl) * smoothstep(0.02, 0.16, y) * smoothstep(1.4, 0.6, up); c = mix(c, mix(mix(MID, LOW, 0.55), min(LOW * 1.12 + SHAFT * 0.25, vec3(1.0)), smoothstep(-0.10, 0.14, cl - cl2)), body * 0.62);
-  float glow = SUN.z * smoothstep(0.075, 0.03, sr) * 0.6 + MOON.z * smoothstep(0.075, 0.05, mr) * 0.5;
+  float glow = SUN.z * smoothstep(0.050, 0.03, sr) * 0.4 + MOON.z * smoothstep(0.052, 0.04, mr) * 0.22;
   for (int i = 0; i < 4; i++) {
-    float k = float(i), xx = x * (2.3 + k * 0.5) + k * 5.7 + uFar.y * k * 0.35, e = 0.012, h0 = crest(xx, k), h1 = crest(xx + e, k), line = 0.165 - 0.045 * k + (h0 - 0.35) * (0.26 - 0.03 * k), under = line - y;
+    float k = float(i), xx = x * (2.3 + k * 0.5) + k * 5.7 + uFar.y * k * 0.35, h0 = crest(xx, k), line = 0.165 - 0.045 * k + (h0 - 0.35) * (0.26 - 0.03 * k), under = line - y;
     float on = smoothstep(-0.0012, 0.0022, under); if (on <= 0.0) continue;
-    vec3 hue = mix(PEAK, RIDGE, k / 3.0); vec2 f = noise2(vec3(xx * 6.0 + under * 7.0, y * 12.0, k));
-    // Light comes from the left: slopes that climb to the right catch it, broken up by dry strokes.
-    float slope = clamp((h1 - h0) / e * 0.30 + (f.x - 0.5) * 1.5, -1.0, 1.0), sun = smoothstep(-0.05, 0.35, slope);
-    vec3 m = mix(hue * 0.72, mix(hue, LOW, 0.38) * 1.10 + SHAFT * 0.10, sun); m = mix(m, mix(m, vec3(1.0, 0.98, 0.98), 0.55), smoothstep(0.045, 0.0, under + (f.y - 0.5) * 0.04) * sun * (1.0 - k * 0.3));
+    vec3 hue = mix(PEAK, RIDGE, k / 3.0); vec2 f = noise2(vec3(xx * 9.0 + y * 21.0, y * 5.0, k)), f2 = noise2(vec3(xx * 9.0 - y * 21.0, y * 5.0, k + 3.0)), f3 = noise2(vec3(xx * 30.0 + y * 40.0, y * 34.0, k + 9.0));
+    // Light comes from the left. Spurs run down from the crest both ways; the side that faces it catches it, broken up by dry strokes.
+    float e = 0.05, slope = (crest(xx + e, k) - crest(xx - e, k)) / e * 0.10 + (f.x - f2.x) * 0.9 + (f3.x - 0.5) * 0.45, sun = smoothstep(0.0, 0.16, slope) * (0.7 + 0.3 * f3.y);
+    vec3 m = mix(hue * 0.72, mix(hue, LOW, 0.38) * 1.10 + SHAFT * 0.10, sun); m = mix(m, mix(m, vec3(1.0, 0.98, 0.98), 0.55), smoothstep(0.045, 0.0, under + (f3.y - 0.5) * 0.05) * sun * (1.0 - k * 0.3));
     if (k > 1.5) { float tree = noise(vec3(xx * 46.0, k, 1.0)) * 0.014; m = mix(m, hue * 0.55, smoothstep(0.016, 0.0, under - tree) * 0.7); }
     m = mix(m, mix(FOG, LOW, 0.4), smoothstep(0.02, 0.17 - 0.015 * k, under + (w.x - 0.5) * 0.08) * (0.92 - 0.1 * k)); // mist lies in the valleys
     c = mix(c, m, on); glow *= 1.0 - on;

@@ -1,6 +1,9 @@
 // Pictures for Gua Naga, drawn with its own 3D scene. Usage: node scripts/render-naga.mjs <tmpDir> signs|sheet|board|days|moment|cards|hero [args]
 //   board  [width height steps yaw tilt zoom round] one hill          -> hill.png
+//   plain  [width height steps yaw tilt zoom round] the same as board, without bloom -> plain.png
 //   days   [width height steps yaw tilt zoom] the same hill in all four rounds -> days.png
+//   sheet  one of each kind -> sheet.png;  acts [kind ...] three moments of every act -> acts.png
+//   cards  [size quality] every dragon's picture, into assets/naga; hero writes the title picture there
 //   moment dig|lure|big|egg|cache|walk|round|undo|calm [width height frames seconds] what a change looks like, frame by frame -> moment-<kind>.png
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -31,10 +34,14 @@ if (what === 'signs') {
     const url = await p.evaluate(() => { const { c, s } = stage(560, 560, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = 280 * 6; o.height = 560; const x = o.getContext('2d'); x.fillStyle = '#F3EADB'; x.fillRect(0, 0, o.width, o.height); for (let k = 0; k < 12; k++) { const d = T.dragons.filter((q) => q.kind === k)[k % 5]; s.portrait(d.id); x.drawImage(c, (k % 6) * 280, Math.floor(k / 6) * 280, 280, 280); } return o.toDataURL(); });
     writeFileSync(`${out}/sheet.png`, png(url));
   }
-  if (what === 'board' || what === 'hero' || what === 'days') {
+  if (what === 'acts') {
+    const url = await p.evaluate((only) => { const S = 160, { c, s } = stage(S * 2, S * 2, { bg: '#2A1F3A' }), acts = ['land', 'happy', 'eat', 'wake', 'roar'], list = T.kinds.map((_, k) => k).filter((k) => !only.length || only.includes(T.kinds[k].name.toLowerCase())), o = document.createElement('canvas'); o.width = S * 15; o.height = S * list.length; const x = o.getContext('2d'); x.fillStyle = '#2A1F3A'; x.fillRect(0, 0, o.width, o.height); list.forEach((k, j) => { const d = T.dragons.filter((q) => q.kind === k)[k % 5]; acts.forEach((act, a) => [0.12, 0.38, 0.6].forEach((along, i) => { s.portrait(d.id, 0.42, { act, along, room: 1.35 }); x.drawImage(c, (a * 3 + i) * S, j * S, S, S); })); }); return o.toDataURL(); }, rest);
+    writeFileSync(`${out}/acts.png`, png(url));
+  }
+  if (what === 'board' || what === 'plain' || what === 'hero' || what === 'days') {
     const [w = 390, h = 560, steps = 260, yaw = 0, tilt = 0, zoom = 1, round = -1] = rest.map(Number), hero = what === 'hero';
-    const url = await p.evaluate(({ w, h, steps, yaw, tilt, zoom, round, hero, all }) => {
-      const { c, gl, s } = stage(w * 2, h * 2, { bg: '#171226' }), r = T.mulberry(hero ? 12 : 4); let g = T.newHill(['bot', 'bot'], hero ? 31 : 8), last = g;
+    const url = await p.evaluate(({ w, h, steps, yaw, tilt, zoom, round, hero, all, post }) => {
+      const { c, gl, s } = stage(w * 2, h * 2, { bg: '#171226', post }), r = T.mulberry(hero ? 12 : 4); let g = T.newHill(['bot', 'bot'], hero ? 31 : 8), last = g;
       for (let i = 0; i < steps && !g.over; i++) { last = g; g = T.choose(g, T.decide(g, 'normal', r)); }
       if (g.over) g = last;
       const o = document.createElement('canvas'), rounds = all ? [0, 1, 2, 3] : [round < 0 ? g.round : round]; o.width = w * 2 * rounds.length; o.height = h * 2;
@@ -42,8 +49,8 @@ if (what === 'signs') {
       rounds.forEach((n, i) => { s.sync({ ...g, round: n }, 0, '#FFB04A', { still: true }); s.owner = -1; for (let q = 0; q < 60; q++) s.step(0.05); s.render(); if (gl.getError()) console.log('GL error'); o.getContext('2d').drawImage(c, i * w * 2, 0); });
       console.log(`round ${g.round + 1}, ${s.spent.calls} draw calls, ${Math.round(s.spent.triangles / 1000)}k triangles, bloom ${s.bloom?.ok}`);
       return o.toDataURL(hero ? 'image/jpeg' : 'image/png', 0.9);
-    }, { w, h, steps, yaw, tilt, zoom, round, hero, all: what === 'days' });
-    writeFileSync(hero ? 'assets/naga/hero.jpg' : `${out}/${what === 'days' ? 'days' : 'hill'}.png`, png(url));
+    }, { w, h, steps, yaw, tilt, zoom, round, hero, post: what !== 'plain', all: what === 'days' });
+    writeFileSync(hero ? 'assets/naga/hero.jpg' : `${out}/${{ days: 'days', plain: 'plain' }[what] ?? 'hill'}.png`, png(url));
   }
   if (what === 'moment') {
     const [kind = 'lure', ...nums] = rest, [w = 390, h = 400, frames = 12, long = 1.6] = nums.map(Number);
@@ -65,7 +72,8 @@ if (what === 'signs') {
   if (what === 'cards') {
     // Every dragon on clear paper, and the painted cave behind it in each cave's colour.
     const dir = 'assets/naga/dragons'; mkdirSync(dir, { recursive: true });
-    const urls = await p.evaluate(() => { const { c, s } = stage(768, 768, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = o.height = 256; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; return T.dragons.map((d) => { s.portrait(d.id); x.clearRect(0, 0, 256, 256); x.drawImage(c, 0, 0, 256, 256); return o.toDataURL('image/webp', 0.86); }); });
+    const [size = 352, quality = 0.62] = rest.map(Number), urls = await p.evaluate(({ size, quality }) => { const { c, s } = stage(size * 3, size * 3, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = o.height = size; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; return T.dragons.map((d) => { s.portrait(d.id); x.clearRect(0, 0, size, size); x.drawImage(c, 0, 0, size, size); return o.toDataURL('image/webp', quality); }); }, { size, quality });
+    console.log(`${urls.length} pictures, ${Math.round(urls.reduce((n, u) => n + png(u).length, 0) / 1024)} KB`);
     urls.forEach((u, i) => writeFileSync(`${dir}/${i}.webp`, png(u)));
     writeFileSync('src/games/naga/ui/art.ts', `/** Written by scripts/render-naga.mjs: one picture for every dragon card, in order. */\nexport const art: number[] = [\n${urls.map((_, i) => `  require('../../../../assets/naga/dragons/${i}.webp'),`).join('\n')}\n];\n`);
     const shader = `float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }

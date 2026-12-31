@@ -87,8 +87,8 @@ flat out float vRow;
 void hand() { vObj = aPos.xyz * 16.0; vAo = aPos.w; vPaint = aNor.w; vPose = iPose; vBody = iBody; vBelly = iBelly; vTrim = iTrim; vFx = iFx; vRow = iPos.z < -1.6 ? 0.0 : iPos.z < 1.7 ? 1.0 : 2.0; }
 `;
 export const figureVert = place + rigGlsl + /* glsl */ `
-/** The middles of the six boulders in props.json. */
-const vec3 LUMP[6] = vec3[6](vec3(-0.32, 0.34, -0.12), vec3(0.36, 0.40, -0.14), vec3(0.02, 0.20, 0.30), vec3(-0.68, 0.16, 0.20), vec3(0.70, 0.17, 0.20), vec3(-0.02, 0.84, -0.20));
+/** The middles of the six stones that seal a cave, in props.json. */
+const vec3 LUMP[6] = vec3[6](vec3(-0.56, 0.28, 0.10), vec3(0.55, 0.30, 0.08), vec3(0.0, 0.24, 0.16), vec3(-0.46, 0.80, -0.06), vec3(0.47, 0.78, -0.06), vec3(0.02, 0.86, 0.0));
 void main() {
   hand();
   vec3 p = vObj, n = aNor.xyz;
@@ -100,6 +100,7 @@ void main() {
     int k = int(clamp(aNor.w / 0.08, 0.0, 5.0)); vec3 m = LUMP[k]; float s = float(k), t = max(0.0, iFx.z * 1.12 - 0.03 * s), a = t * (3.0 + s) * (mod(s, 2.0) < 0.5 ? 1.0 : -1.0);
     vec3 q = p - m; q.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xy; n.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * n.xy;
     vec3 out_ = vec3(m.x * 1.5 + 0.12 * sin(s * 4.0), 0.0, 0.55 + 0.35 * sin(s * 2.3)) * t; float y = m.y + 1.5 * t - 4.6 * t * t, floor_ = 0.12;
+    if (aNor.w > 0.9) q *= 0.0;              // the light behind them goes out
     p = q * (1.0 - 0.75 * smoothstep(0.45, 1.0, t)) + m + out_; p.y += max(y, floor_ + 0.18 * abs(sin(t * 9.0)) * (1.0 - t)) - m.y;
   }
   p.y *= iFx.x; p.xz *= 2.0 - iFx.x;
@@ -139,35 +140,65 @@ uniform highp float uKind;
 `;
 
 export const figureFrag = head + light + lib + finish + spill + /* glsl */ `
-uniform float uStudio;                     // 1 for a portrait: its own steady light, nothing thrown on it by the caves
+uniform float uStudio, uBeast;             // uBeast: 1 for a figure, 2 for the door of a sealed cave
+/** A coat as a painter would mix it: bright pigments are brought down so that light still has somewhere to go. */
+vec3 coat(vec3 c) { c = lin(c); float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 0.92); return c * max(0.5, 0.42 / (0.42 + 0.75 * max(l - 0.10, 0.0))) * vec3(1.0, 0.95, 1.0); }
+                                           // 1 for a portrait: its own steady light, nothing thrown on it by the caves
 void main() {
   // What arrives or leaves does so as paint: it soaks in from blots.
   float there = vPose.y; vec3 blot = vObj * 4.0 + vPose.z;
   float soak = cloud(blot) * 0.7 + 0.15 - there; if (there < 0.999 && soak > 0.0) discard;
   vec3 V = normalize(uEye - vWorld), N = normalize(vNor); if (dot(N, V) < 0.0) N = -N;
-  vec3 at = vObj * 3.2 + vPose.z * 5.0, base; float w = vPaint, glow = 0.0;
+  vec3 at = vObj * 3.2 + vPose.z * 5.0, base; float w = vPaint, glow = 0.0, beast = step(0.5, uBeast) * step(uBeast, 1.5);
   vec2 b = noise2(at * 0.9), g = noise2(at * 2.6 + 3.0);
-  if (w < 0.56) {
-    base = mix(vBody, vBelly, smoothstep(0.04, 0.42, w));
-    if (vPose.w == 0.0) { float dots = noise(vObj * 15.0 + vPose.z * 9.0); base = mix(base, vTrim, 0.45 * smoothstep(0.62, 0.74, dots) * smoothstep(0.2, 0.0, w)); }
-  } else if (w < 0.72) base = mix(vTrim, vBody, 0.18 * g.x);
-  else if (w < 0.87) base = vec3(0.10, 0.075, 0.12);
-  else base = vPose.w > 0.0 ? vBelly : vec3(0.99, 0.97, 0.93);
-  float eye = step(0.72, w) * step(vPose.w, 0.0);
-  // Pigment pools dark in places and thins in others.
-  base = lin(base); base *= mix(0.80, 1.14, b.x * 0.7 + g.x * 0.3) * (1.0 - 0.16 * smoothstep(0.62, 0.8, g.y) * (1.0 - eye));
-  float ao = clamp(vAo, 0.0, 1.0), k = dot(N, KEYDIR), face = max(dot(N, V), 0.0);
-  float lit = smoothstep(-0.10, 0.62, k + (b.y - 0.5) * 0.22) * mix(0.55, 1.0, ao);
-  vec3 sky = mix(BOUNCE, FILL, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.35, 1.0, ao), L = KEY * lit + sky;
+  float ao = clamp(vAo, 0.0, 1.0), k = dot(N, KEYDIR), face = max(dot(N, V), 0.0), eye = 0.0, gloss = 0.10, tight = 14.0;
+  if (beast > 0.5) {
+    // A figure. The coat is dark and full of colour along the back, paler towards the belly and the face.
+    float hind = smoothstep(0.55, -0.65, vObj.z) * 0.6 + smoothstep(0.1, 0.95, N.y) * 0.4;
+    vec3 body = coat(vBody), dark = body * (0.35 + 0.65 * body / max(max(body.r, body.g), max(body.b, 0.01))) * vec3(0.50, 0.44, 0.56), pale = lin(vBelly) * 0.80, trim = coat(vTrim);
+    if (w < 0.56) {
+      base = mix(mix(body * 1.06, dark, hind * 0.88), pale, smoothstep(0.05, 0.44, w));
+      base = mix(base, dark, 0.34 * smoothstep(0.56, 0.72, noise(vObj * 4.2 + vPose.z * 9.0)) * smoothstep(0.16, 0.0, w)); // a few broad markings
+      gloss = 0.16; tight = 9.0;
+    }
+    else if (w < 0.72) { base = mix(trim * 0.70, mix(trim, pale, 0.30), smoothstep(0.35, 1.25, vObj.y) * 0.7); gloss = 0.22; tight = 12.0; }
+    else if (w < 0.775) { base = mix(vec3(0.42, 0.11, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.35, -0.55, N.y)); if (vBody.r > 0.72 && vBody.b < 0.45) base = base.bgr * vec3(0.9, 0.85, 0.8); eye = 1.0; }
+    else if (w < 0.81) { base = vec3(0.010, 0.007, 0.016); eye = 1.0; }
+    else if (w < 0.835) { base = vec3(0.060, 0.014, 0.026); gloss = 0.0; }
+    else if (w < 0.87) { base = vec3(0.62, 0.10, 0.13); gloss = 0.45; tight = 30.0; }
+    else if (w < 0.92) { base = mix(vec3(0.40, 0.22, 0.12), vec3(0.92, 0.80, 0.58), smoothstep(0.15, 0.95, ao) * (0.75 + 0.25 * noise(vObj * vec3(4.0, 13.0, 4.0)))); gloss = 0.42; tight = 24.0; }
+    else if (w < 0.97) { base = vec3(0.93, 0.89, 0.80); gloss = 0.25; tight = 20.0; }
+    else { base = vec3(1.0, 0.62, 0.22); glow = 1.0; }
+    base *= mix(0.94, 1.05, b.x);
+  } else {
+    if (w < 0.56) base = mix(vBody, vBelly, smoothstep(0.04, 0.42, w)); else if (w < 0.72) base = mix(vTrim, vBody, 0.18 * g.x); else if (w < 0.87) base = vec3(0.10, 0.075, 0.12); else base = vPose.w > 0.0 ? vBelly : vec3(0.99, 0.97, 0.93);
+    if (uBeast > 1.5 && w < 0.56) base = mix(vBody, vBelly, 0.18 + 0.42 * b.x + 0.16 * fract(floor(w / 0.08) * 0.618)) * mix(0.80, 1.0, smoothstep(0.35, 0.65, noise(vObj * vec3(2.0, 7.0, 2.0))));
+    base = lin(base); base *= mix(0.86, 1.10, b.x * 0.8 + g.x * 0.2);
+  }
+  float lit = smoothstep(-0.10, 0.62, k + (b.y - 0.5) * mix(0.18, 0.05, beast)) * mix(0.55, 1.0, ao);
+  vec3 sky = mix(BOUNCE, FILL, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mix(0.35, 1.0, ao);
+  // Warm where the key falls, violet where it does not.
+  sky *= mix(vec3(1.0), mix(vec3(1.18, 0.92, 1.42), vec3(1.0), lit), beast); vec3 L = KEY * lit * mix(vec3(1.0), vec3(1.12, 1.02, 0.90), beast) + sky;
   // A thin warm band where light turns to shade, as skin and wax have.
   L += KEY * vec3(0.30, 0.07, 0.04) * smoothstep(0.0, 0.25, lit) * smoothstep(0.75, 0.25, lit);
-  if (uStudio < 0.5) L += spill(vWorld, N, vRow) * 1.15;
-  vec3 c = base * L * 0.86;
+  if (uStudio < 0.5) L += spill(vWorld, N, vRow) * mix(1.15, 0.85, beast);
+  vec3 c = base * L * mix(0.86, 1.0, beast);
   c = mix(c, base * base * 0.10, 0.55 * pow(1.0 - face, 3.2) * (1.0 - eye) * (1.0 - lit));
   // The rim cuts it out of the ground: key colour from behind, and the cave's own colour from below.
-  float edge = pow(1.0 - face, 2.6) * (1.0 - eye), back = clamp(dot(N, normalize(vec3(0.62, 0.55, -0.62))) * 0.8 + 0.35, 0.0, 1.0);
-  c += RIM * 1.4 * edge * back * (0.35 + base * 0.9) * mix(0.4, 1.0, ao);
-  float sp = pow(max(dot(reflect(-KEYDIR, N), V), 0.0), eye > 0.5 ? 26.0 : 14.0); c += KEY * sp * (eye > 0.5 ? 0.9 : 0.10 * ao);
+  float edge = pow(1.0 - face, mix(2.6, 2.2, beast)) * (1.0 - eye), back = clamp(dot(N, normalize(vec3(0.62, 0.55, -0.62))) * 0.8 + 0.35, 0.0, 1.0);
+  c += RIM * mix(1.1, 1.5, beast) * edge * back * (0.30 + base * 0.9) * mix(0.4, 1.0, ao);
+  // Soft sheen on scales; a wet shine on eyes, one light from the key and a small one across from it.
+  vec3 R = reflect(-V, N); float sp = pow(max(dot(R, KEYDIR), 0.0), tight);
+  if (eye > 0.5) { c += vec3(1.5) * smoothstep(0.90, 0.95, dot(R, normalize(KEYDIR + vec3(0.0, 0.25, 0.35)))) + vec3(0.55, 0.60, 0.80) * smoothstep(0.93, 0.97, dot(R, normalize(vec3(-KEYDIR.x, -0.15, 0.9)))) + FILL * 0.35 * pow(1.0 - face, 2.0); }
+  else c += KEY * sp * gloss * ao;
+  if (beast > 0.5 && w > 0.97) { c = vec3(1.0, 0.56, 0.18) * 2.4 * flicker(vPose.z); glow = 0.9; }
+  if (uBeast > 1.5 && w < 0.56) {
+    // The door of a sealed cave: three claw marks that still glow in the cave's colour.
+    vec2 q = vec2(vObj.x + vObj.y * 0.28 - 0.16, vObj.y - 0.56); float line = 9.0;
+    for (int i = -1; i <= 1; i++) { float dx = q.x - float(i) * 0.21 - 0.05 * sin(q.y * 4.0), l = 0.34 - 0.07 * abs(float(i)); line = min(line, abs(dx) / (0.045 * sqrt(max(1.0 - q.y * q.y / (l * l), 0.0001)))); }
+    float mark = smoothstep(1.15, 0.75, line) * smoothstep(0.15, 0.45, vNor.z), halo = smoothstep(4.5, 0.9, line) * smoothstep(0.15, 0.45, vNor.z);
+    c = mix(c, tintOf(vRow) * (0.9 + 0.7 * POWER.y), mark); c += tintOf(vRow) * halo * 0.10; glow = max(glow, mark * 0.45);
+  }
   if (vPose.w > 0.0) {
     float on = w > 0.87 ? min(vPose.w, 1.0) * 2.6 : max(0.0, vPose.w - 1.0) * (0.35 + 1.3 * smoothstep(0.05, 0.5, w)) * (0.55 + 0.45 * face);
     on *= flicker(vPose.z); c += lin(mix(vBody, vBelly, w > 0.87 ? 1.0 : 0.6)) * on * mix(0.55, 1.3, POWER.y); glow = min(1.0, on * 0.55);
@@ -175,7 +206,7 @@ void main() {
   c += (lin(vBelly) * 0.5 + vec3(0.5, 0.42, 0.3)) * vFx.y; glow = max(glow, vFx.y * 0.5);
   if (there < 0.999) { float line = smoothstep(-0.10, 0.0, soak); c = mix(c, vec3(1.6, 1.15, 0.6), line * 0.8); glow = max(glow, line * 0.7); }
   c = develop(c);
-  if (uStudio < 0.5) c = mix(c, FOG, max(0.16 * smoothstep(1.5, -4.0, vWorld.z), 0.78 * smoothstep(0.3, 4.4, max(max(vWorld.z - 5.0, abs(vWorld.x) - 6.6), -4.9 - vWorld.z) + max(0.0, -0.4 - vWorld.y) * 0.3))) * corners();
+  if (uStudio < 0.5) c = mix(c, mix(FOG, RIDGE * 0.55, smoothstep(5.2, 7.0, vWorld.z) * 0.85), max(0.16 * smoothstep(1.5, -4.0, vWorld.z), 0.78 * smoothstep(0.3, 4.4, max(max(vWorld.z - 5.0, abs(vWorld.x) - 6.6), -4.9 - vWorld.z) + max(0.0, -0.4 - vWorld.y) * 0.3))) * corners();
   outColor = vec4(c, uStudio > 0.5 ? 1.0 : shine(glow));
 }`;
 
@@ -188,15 +219,15 @@ void main() {
   // Broad brush marks, then small ones, push the surface about so light catches on them.
   vec2 a = noise2(p * vec3(1.1, 0.8, 1.1)), b = noise2(p * vec3(3.1, 1.7, 3.1) + 9.0), g = noise2(p * vec3(8.0, 3.0, 8.0) + 4.0);
   vec3 tint = lin(row < 0.5 ? vec3(0.88, 0.32, 0.40) : row < 1.5 ? vec3(0.92, 0.62, 0.24) : vec3(0.56, 0.42, 0.86));
-  vec3 bump = vec3(b.x + 0.5 * g.x - 0.75, 0.0, b.y + 0.5 * g.y - 0.75); N = normalize(N + bump * mix(0.85, 0.38, flat_));
-  float pool = a.x * 0.5 + b.x * 0.35 + g.x * 0.15, wet = 0.0;
+  vec3 bump = vec3(b.x + 0.3 * g.x - 0.65, 0.0, b.y + 0.3 * g.y - 0.65); N = normalize(N + bump * mix(0.62, 0.20, flat_));
+  float pool = a.x * 0.62 + b.x * 0.33 + g.x * 0.05, wet = 0.0;
   // Rock: cold stone with the cave's pigment soaked into it, in slanting strokes.
   float strata = noise(vec3(p.x * 0.8 + p.y * 0.5, p.y * 5.0 + 0.6 * a.y, p.z * 0.8));
   vec3 rock = mix(vec3(0.085, 0.060, 0.105), vec3(0.22, 0.17, 0.23), pool); rock = mix(rock, tint * mix(0.14, 0.52, strata), 0.55);
   float vein = abs(noise(p * vec3(1.9, 0.7, 1.9) + 3.0) - 0.5) + 0.05 * g.y; rock *= 1.0 - 0.62 * smoothstep(0.05, 0.012, vein) * (1.0 - flat_);
   // Moss on top: deep green that keeps a little of the ledge's colour.
   vec3 green = mix(vec3(0.020, 0.075, 0.062), vec3(0.105, 0.20, 0.095), smoothstep(0.25, 0.85, pool)); green = mix(green, tint * 0.45, 0.16);
-  green = mix(green, vec3(0.24, 0.33, 0.13), 0.35 * smoothstep(0.5, 0.95, g.x) * smoothstep(0.4, 0.7, a.y));
+  green = mix(green, vec3(0.24, 0.33, 0.13), 0.16 * smoothstep(0.5, 0.95, g.x) * smoothstep(0.4, 0.7, a.y));
   vec3 c;
   if (land > 0.5) {
     c = mix(rock * mix(0.45, 0.25, a.y), green * 0.42, smoothstep(0.62, 0.86, N.y + (b.x - 0.5) * 0.4));
@@ -204,8 +235,7 @@ void main() {
     gone = smoothstep(0.2, 4.4, far + (a.x - 0.5) * 2.4 + max(0.0, -p.y - 0.8) * 0.55);
     if (gone > 0.985) discard;
   } else {
-    vec3 floor_ = mix(vec3(dot(tint, vec3(0.33))), tint, 0.80) * mix(0.10, 0.36, pool); floor_ = mix(floor_, green, 0.55 * smoothstep(0.42, 0.62, a.y + (b.y - 0.5) * 0.5));
-    floor_ *= 1.0 - 0.18 * smoothstep(0.55, 0.85, noise(p * vec3(11.0, 1.0, 7.0)));
+    vec3 floor_ = mix(vec3(dot(tint, vec3(0.33))), tint, 0.70) * mix(0.11, 0.26, pool); floor_ = mix(floor_, green, 0.34 * smoothstep(0.35, 0.85, a.y));
     c = mix(rock, floor_, flat_ * step(h, 0.35)); 
     float crown = smoothstep(0.42, 0.72, N.y + (b.x - 0.5) * 0.5 + 0.55 * smoothstep(1.0, 1.35, h + 0.5 * (a.x - 0.5))) * step(0.35, h); c = mix(c, green, crown);
     float u = p.x + 3.45 - clamp(floor((p.x + 3.45) / 2.3 + 0.5), 0.0, 3.0) * 2.3, i = floor((p.x + 3.45) / 2.3 + 0.5);
@@ -226,11 +256,11 @@ void main() {
     if (flat_ > 0.5 && h < 0.3) {
       // The path along the front of the ledge, trodden pale, and a round clearing for every space.
       float way = abs(p.z - (zc + 1.02 + 0.06 * sin(p.x * 1.9 + row))) - 0.24 - 0.07 * (b.x - 0.3);
-      vec3 sand = mix(tint, vec3(0.62, 0.50, 0.42), 0.45) * mix(0.24, 0.52, g.x * 0.5 + b.y * 0.5);
+      vec3 sand = mix(tint, vec3(0.62, 0.50, 0.42), 0.45) * mix(0.30, 0.46, b.y);
       c = mix(c, sand, smoothstep(0.05, -0.05, way)); c *= 1.0 - 0.5 * smoothstep(0.05, 0.0, abs(way));
       float ring = length(vec2(u, (p.z - (zc - 0.28)) * 1.12)) - 0.93 + 0.09 * (b.y - 0.4);
-      vec3 clear_ = mix(tint, vec3(0.66, 0.56, 0.50), 0.38) * mix(0.16, 0.42, b.x * 0.6 + g.y * 0.4);
-      c = mix(c, clear_, smoothstep(0.03, -0.06, ring) * 0.9); c *= 1.0 - 0.45 * smoothstep(0.06, 0.0, abs(ring));
+      vec3 clear_ = mix(tint, vec3(0.66, 0.56, 0.50), 0.38) * mix(0.20, 0.36, b.x * 0.8 + g.y * 0.2);
+      clear_ *= mix(0.55, 1.0, smoothstep(0.05, 0.5, lit)); c = mix(c, clear_, smoothstep(0.03, -0.06, ring) * 0.9); c *= 1.0 - 0.45 * smoothstep(0.06, 0.0, abs(ring));
       float brink = smoothstep(1.52, 1.78, p.z - zc + 0.25 * (b.x - 0.5)); c = mix(c, green * 1.2, brink);
       ao *= mix(0.42, 1.0, smoothstep(-1.0, -0.35, p.z - zc));  // the foot of the wall lies in shade
     } else if (h > 0.0) ao *= mix(0.45, 1.0, smoothstep(0.0, 0.85, h));
@@ -243,7 +273,7 @@ void main() {
   if (land < 0.5) L += spill(p, N, row) * mix(0.6, 1.0, ao); 
   c *= L; c += RIM * pow(1.0 - face, 3.0) * 0.16 * ao * ao * (0.2 + c);
   c = develop(c); float haze = land > 0.5 ? 0.80 * smoothstep(0.0, 4.2, max(max(abs(p.x) - 6.4, p.z - 5.0), 0.0) + (a.x - 0.5)) : 0.0;
-  c = mix(c, FOG, max(haze, 0.17 * smoothstep(1.5, -4.0, p.z))) * corners();
+  c = mix(c, mix(FOG, RIDGE * 0.55, smoothstep(5.0, 7.0, p.z) * 0.85), max(haze, 0.17 * smoothstep(1.5, -4.0, p.z))) * corners();
   outColor = vec4(c, land > 0.5 ? 1.0 - gone : shine(glow));
 }`;
 
@@ -253,7 +283,9 @@ void main() {
   float r = length(vObj.xz) * 2.0;
   if (uKind < 2.5) {                       // a sign: always easy to read, whatever the hour
     vec2 uv = vObj.xz + 0.5; vec4 s = texture(uSigns, vec2((vPose.w + clamp(uv.x, 0.01, 0.99)) / 8.0, uv.y));
-    outColor = vec4(s.rgb / max(s.a, 0.001) * mix(0.96, 0.86, POWER.z), s.a * vPose.y); if (outColor.a < 0.02) discard; return;
+    // Each lies on its own pale disc, so it is as clear at night as by day. What gives nothing yet is dimmer, never unreadable.
+    float disc = smoothstep(0.50, 0.45, length(uv - 0.5)); vec3 ink = s.rgb / max(s.a, 0.001); ink *= mix(1.0, 0.86, smoothstep(0.5, 0.9, dot(ink, vec3(0.33))));
+    outColor = vec4(mix(mix(vec3(0.62, 0.56, 0.66), vec3(0.98, 0.93, 0.82), smoothstep(0.65, 0.95, vPose.y)), ink, s.a * mix(0.85, 1.0, vPose.y)), max(s.a, disc) * smoothstep(0.0, 0.5, vPose.y)); if (outColor.a < 0.02) discard; return;
   }
   if (uKind < 3.5) { float n = 0.12 * (noise(vWorld * 5.0) - 0.5); outColor = vec4(FOG * 0.05 + vec3(0.02, 0.008, 0.03), vPose.y * smoothstep(1.0, 0.12, r + n)); return; }
   if (uKind < 4.5) {                       // the ring round a space that may be chosen: a hand-drawn gilt line and a soft light inside
@@ -325,10 +357,33 @@ in vec2 vUv;
 out vec4 outColor;
 uniform vec3 uAir; uniform float uTime;
 ` + light + lib + finish + /* glsl */ `
+/** One big leaf from o along the angle a: x is how much of it covers here, y how near its lit edge. */
+vec2 leaf(vec2 p, vec2 o, float a, float l, float w, float soft) {
+  p -= o; float c = cos(a), s = sin(a); p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y); float t = p.x / l; p.y -= 0.16 * l * t * t * sign(c);
+  float half_ = w * sin(3.1416 * clamp(pow(max(t, 0.0), 0.8), 0.0, 1.0)), d = abs(p.y) - half_; float in_ = smoothstep(soft, -soft, d) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.92, t);
+  return vec2(in_, in_ * smoothstep(-0.35 * half_, 0.0, p.y * sign(c)) * 0.8 + in_ * 0.35 * smoothstep(soft * 1.6, 0.0, abs(p.y)));
+}
 void main() {
   vec2 q = vec2((vUv.x + 0.30) * uAir.z, 1.32 - vUv.y); float a = atan(q.x, q.y), far = length(q);
   float ray = noise(vec3(a * 11.0 + uTime * 0.03, 0.5, uTime * 0.05)) * 0.6 + noise(vec3(a * 27.0 - uTime * 0.04, 3.5, uTime * 0.04)) * 0.4;
   vec3 c = SHAFT * smoothstep(0.44, 0.82, ray) * smoothstep(1.7, 0.35, far) * 0.34 * uAir.y;
-  float low = smoothstep(uAir.x + 0.015, uAir.x - 0.20, vUv.y), n = noise(vec3(vUv.x * 3.0 * uAir.z + uTime * 0.02, vUv.y * 7.0, uTime * 0.03)); float mist = low * smoothstep(0.2, 0.75, n + low * 0.35) * 0.55;
-  outColor = vec4(c + FOG * mist * corners(), mist);
+  float low = smoothstep(uAir.x + 0.015, uAir.x - 0.20, vUv.y), n = noise(vec3(vUv.x * 3.0 * uAir.z + uTime * 0.02, vUv.y * 7.0, uTime * 0.03)); float mist = low * smoothstep(0.2, 0.75, n + low * 0.35) * 0.50;
+  vec4 o = vec4(c + mix(FOG, LOW, 0.25) * mist * corners(), mist);
+  // When the picture is tall there is room below the hill: far lights in the mist, then leaves and rock close to the eye, out of focus.
+  float room = smoothstep(0.10, 0.24, uAir.x);
+  if (room > 0.0 && vUv.y < uAir.x) {
+    float u = vUv.y / uAir.x, tall = uAir.x / uAir.z; vec2 p = vec2(vUv.x, u * tall); // in shares of the width
+    for (int i = 0; i < 9; i++) { float k = float(i); vec2 at = vec2(fract(k * 0.618 + 0.13) * 0.84 + 0.08, tall * (0.22 + 0.55 * fract(k * 0.382 + 0.2))) + 0.010 * vec2(sin(uTime * 0.21 + k * 2.0), cos(uTime * 0.17 + k * 3.0)); float r = 0.006 + 0.014 * fract(k * 0.731), d = length(p - at); vec3 hue = i % 3 == 0 ? vec3(1.0, 0.62, 0.25) : i % 3 == 1 ? vec3(0.45, 0.85, 0.80) : vec3(0.75, 0.50, 1.0); o.rgb += hue * (smoothstep(r, r * 0.7, d) * 0.22 + 0.10 * exp(-d * d / (r * r * 7.0))) * room * (0.7 + 0.5 * POWER.y); }
+    vec3 near = RIDGE * RIDGE * 0.55 + vec3(0.012, 0.010, 0.022), rim = mix(LOW, RIDGE, 0.50) * 0.42;
+    // A lit hollow far down, and soft grass along the very edge.
+    vec2 h_ = (p - vec2(0.52, tall * 0.34)) / vec2(0.42, tall * 0.30); float hollow = exp(-dot(h_, h_) * 1.6) * (0.55 + 0.45 * noise(vec3(p * vec2(5.0, 16.0), uTime * 0.05))); o.rgb += (mix(FOG, LOW, 0.55) * 0.30 + vec3(0.10, 0.16, 0.15) * POWER.y) * hollow * room; o.a = mix(o.a, 1.0, hollow * 0.25 * room);
+    float blades = (0.035 + 0.050 * noise(vec3(p.x * 9.0, 4.0, 0.0)) + 0.040 * pow(noise(vec3(p.x * 46.0 + 0.6 * sin(uTime * 0.4 + p.x * 6.0), 1.0, 0.0)), 2.0)) * min(1.0, tall * 3.0); o = mix(o, vec4(near + rim * 0.45 * smoothstep(0.0, blades, p.y), 1.0), smoothstep(0.012, -0.012, p.y - blades) * room);
+    for (int e = 0; e < 2; e++) {
+      vec2 m = vec2(e == 0 ? p.x : 1.0 - p.x, p.y); float s = e == 0 ? 0.0 : 0.13; vec2 l = vec2(0.0);
+      float rock = m.x * 1.15 + 0.035 * sin(m.x * 23.0 + s * 40.0), top = 0.17 - s * 0.35 - rock * rock * 3.1 + 0.018 * noise(vec3(m * 14.0, 2.0 + s)), stone_ = smoothstep(-0.010, 0.010, top * min(1.0, tall * 3.2) - m.y);
+      o = mix(o, vec4(near * 1.2 + rim * 0.5 * smoothstep(0.045, 0.0, top * min(1.0, tall * 3.2) - m.y), 1.0), stone_ * room);
+      for (int i = 0; i < 5; i++) { float k = float(i), sway = 0.02 * sin(uTime * 0.5 + k + s * 9.0); l = leaf(m, vec2(-0.05 + 0.030 * k, -0.03), 1.50 - 0.27 * k + s + sway, (0.40 - 0.035 * k - s * 0.5) * min(1.0, tall * 2.6), 0.034 + 0.004 * k, 0.007 + 0.0025 * k); o = mix(o, vec4(near + rim * l.y, 1.0), l.x * room); }
+    }
+  }
+  outColor = o;
 }`;

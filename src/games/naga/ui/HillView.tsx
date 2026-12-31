@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { coats, type CoatName } from '../../../components/cat/coats';
 import { HomeView } from '../../../components/HomeView';
@@ -16,6 +16,8 @@ import { night } from './night';
 /** A place on the hill to tap: a space, the camp nests, or the mouth of a cave with what the walk costs. */
 export type Mark = { id: string; at: { c: number; i: number } | 'nest' | { mouth: number }; eggs?: number; label: string; pick: Pick };
 const HIT = 60;
+/** In a browser two fingers on the hill belong to the hill, not to the page. */
+const hands = Platform.OS === 'web' ? ({ touchAction: 'none' } as unknown as ViewStyle) : null;
 type V3 = [number, number, number];
 const whereIs = (m: Mark): V3 => { if (m.at === 'nest') { const [a, b] = [nestAt(0), nestAt(1)]; return [(a[0] + b[0]) / 2, 0.1, a[2]]; } if ('mouth' in m.at) { const p = mouthAt(m.at.mouth); return [p[0], p[1] + 0.35, p[2] - 0.75]; } const p = spaceAt(m.at.c, m.at.i); return [p[0], p[1] + 0.35, p[2]]; };
 /** Where every button goes for a camera, pulled in from the sides so it can always be reached whole. */
@@ -56,7 +58,7 @@ export function HillView({ width, height, hill, who, coat, marks, stand, onPick,
   useEffect(() => { scene?.light(marks.filter((m) => m.at !== 'nest' && !('mouth' in m.at)).map((m) => { const a = m.at as { c: number; i: number }; return spaceAt(a.c, a.i); })); }, [scene, marks]);
   const grip = useGrip(scene, width, height);
   return (
-    <View {...grip.bind} style={{ width, height, overflow: 'hidden' }}>
+    <View {...grip.bind} style={[{ width, height, overflow: 'hidden' }, hands]}>
       <SceneView bg={night.sky} make={(gl) => new HillScene(gl, { bg: night.sky })} onReady={onReady} onFrame={onFrame} style={StyleSheet.absoluteFill} />
       {scene && marks.map((m) => <Spot key={m.id} m={m} laid={laid} height={height} onPress={() => onPick(m.pick)} />)}
       {grip.moved && <HomeView onPress={grip.home} />}

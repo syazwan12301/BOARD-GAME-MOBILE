@@ -57,11 +57,19 @@ const cut = (r, planes, round = 0.03) => (p) => planes.reduce((d, [x, y, z, o]) 
 const planes = (k, r) => Array.from({ length: k }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / k, a = i * 2.399 + rnd(), s = Math.sqrt(1 - y * y), n = [Math.cos(a) * s, y, Math.sin(a) * s]; return [...n, len(n[0] * r[0], n[1] * r[1], n[2] * r[2]) * (0.68 + 0.16 * rnd())]; });
 
 const kinds = {
-  /** What fills a space before it is dug: six loose boulders. Each keeps to its own strip of paint, so the shader can let them fall one by one. */
+  /** The door of a cave that is still sealed: six fitted stones in an arch, with light in the cracks behind them. Each stone keeps to its own strip of paint, so the shader can let them fall one by one. The middles are LUMP in shaders.ts. */
   scree() {
-    const k = new Kit();
-    [[-0.32, 0.34, -0.12, 0.44, 0.48, 0.4], [0.36, 0.4, -0.14, 0.42, 0.56, 0.4], [0.02, 0.2, 0.3, 0.38, 0.32, 0.3], [-0.68, 0.16, 0.2, 0.26, 0.24, 0.26], [0.7, 0.17, 0.2, 0.25, 0.25, 0.24], [-0.02, 0.84, -0.2, 0.38, 0.32, 0.34]].forEach(([x, y, z, a, b, c], i) => { const f = cut([a, b, c], planes(11, [a, b, c]), 0.02), all = (p) => f([p[0] - x, p[1] - y, p[2] - z]); k.field(all, [x - a, y - b, z - c].map((v) => v - 0.05), [x + a, y + b, z + c].map((v) => v + 0.05), 0.1, (i + 0.5) * 0.08); });
-    return k;
+    const k = new Kit(), mid = [[-0.56, 0.28, 0.1], [0.55, 0.3, 0.08], [0, 0.24, 0.16], [-0.46, 0.8, -0.06], [0.47, 0.78, -0.06], [0.02, 0.86, 0]], arch = (x, y) => (Math.hypot(x / 0.98, Math.max(y, 0) / 1.2) - 1) * 0.95;
+    mid.forEach((m, i) => {
+      const f = (p) => {
+        let d = smax(arch(p[0], p[1]), -p[1] - 0.04, 0.05); d = smax(d, Math.abs(p[2] - m[2] * 0.6 + 0.34 * (p[1] - 0.5) + 0.12 * p[0] * p[0]) - 0.24, 0.09);
+        mid.forEach((o, j) => { if (j !== i) { const v = [o[0] - m[0], o[1] - m[1]], l = Math.hypot(...v); d = smax(d, ((p[0] - (m[0] + o[0]) / 2) * v[0] + (p[1] - (m[1] + o[1]) / 2) * v[1]) / l + 0.012, 0.06); } });
+        return d;
+      };
+      k.field(f, [m[0] - 0.62, -0.1, m[2] - 0.5], [m[0] + 0.62, 1.32, m[2] + 0.5], 0.085, (i + 0.5) * 0.08);
+    });
+    const rim = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (i / 12); return [Math.cos(a) * 0.9, Math.sin(a) * 1.1, -0.1 - 0.2 * Math.sin(a)]; });
+    return k.flat([[0, 0.02, -0.05], ...rim], LIGHT);
   },
   rock() { const r = [0.5, 0.42, 0.44]; return new Kit().field(cut(r, planes(12, r), 0.025), [-0.55, -0.47, -0.5], [0.55, 0.47, 0.5], 0.135, (p, n) => 0.5 * step01(0.4, 0.9, n[1])); },
   tree() {

@@ -1,6 +1,7 @@
 import { coats, dragons, kinds } from '../cards.ts';
-import type { Hill, Keeper } from '../types.ts';
+import type { Hill, Keeper, Seat } from '../types.ts';
 import type { Moment } from '../fx/moments.ts';
+import { score, TIMING } from '../fx/score.ts';
 import { axes, dot, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
 import { bytes } from '../../../three/bytes';
@@ -9,7 +10,7 @@ import raw from './meshes.json';
 import { Bloom } from './post';
 import { program, type Program } from './program';
 import props from './props.json';
-import { ACTS, type Act } from './rig';
+import { ACTS, hingesOf, type Act } from './rig';
 import signs from './signs.json';
 import { airFrag, figureFrag, figureVert, flatFrag, flatVert, groundFrag, groundVert, screenVert, skyFrag } from './shaders';
 import { Vfx, type Ambient, type Burst, type Camera, type VfxOpts } from './vfx';
@@ -28,21 +29,12 @@ type Item = { mesh: Name; at: V3; size: number; yaw: number; paint: Paint; seed:
 type Playing = { act: Act; t: number };
 
 const COL = 2.3, ROW = 3.3, RISE = 1.15, X0 = -3.45, Z0 = -3.3, FLOATS = 24, STRIDE = 3.4;
-/** Seconds, shared with the sound of the hill: when the rock breaks, when a dragon touches down, from one effect to the next, and the last of them. */
-const BEAT = { dig: 0.12, land: 0.38, gap: 0.11, end: 1.6 }, food = ['meat', 'gold', 'crystal', 'milk'] as const;
-/** When each thing earned is heard, counted the same way as the sound does: at most eight, a few of a kind said more than once. `end` is for the table's last word. */
-function beats(list: Moment[], hit: number) {
-  const gains: { k: string; n: number; times: number }[] = [], has = (t: Moment['t']) => list.some((m) => m.t === t), last = has('over') || has('round') ? (has('goal') ? 0.5 : 0.2) : 0, tail = (has('pass') ? 0.18 : 0) + (has('goal') ? 0.2 : 0) + last;
-  for (const m of list) {
-    const k = m.t === 'res' || m.t === 'cache' ? `res${m.r}` : m.t, n = m.t === 'grown' || m.t === 'guild' || m.t === 'marker' ? 1 : m.t === 'egg' || m.t === 'coin' || m.t === 'tuck' || m.t === 'card' || m.t === 'res' || m.t === 'cache' ? m.n : 0;
-    if (n <= 0) continue;
-    const same = gains.find((g) => g.k === k); if (same) same.n += n; else gains.push({ k, n, times: 1 });
-  }
-  const first = hit + BEAT.gap, room = BEAT.end - tail - first, most = Math.max(1, Math.min(8, Math.floor(room / 0.06) + 1)), chain = gains.slice(0, most), said = () => chain.reduce((s, g) => s + g.times, 0);
-  for (let more = true; more && chain.length;) { more = false; for (const g of chain) if (said() < Math.min(most, 5) && g.times < Math.min(g.n, /egg|coin/.test(g.k) ? 3 : /res|card|tuck/.test(g.k) ? 2 : 1)) { g.times++; more = true; } }
-  const count = said(), gap = count > 1 ? Math.min(BEAT.gap, room / (count - 1)) : 0, times = new Map<string, number[]>(); let i = 0;
-  for (const g of chain) times.set(g.k, Array.from({ length: g.times }, () => first + gap * i++));
-  return { times, end: (count ? first + (count - 1) * gap : Math.max(0, hit)) + tail };
+const food = ['meat', 'gold', 'crystal', 'milk'] as const, SOON = TIMING.gap / 1000;
+/** When each thing earned is heard, in seconds, straight from the score of the sound, so that eye and ear agree. `end` is the table's last word. */
+function beats(list: Moment[], seats: Seat[]) {
+  const times = new Map<string, number[]>(); let end = 0;
+  for (const { at, cue } of score(list, { seats })) if (cue) { const all = times.get(cue); if (all) all.push(at / 1000); else times.set(cue, [at / 1000]); end = Math.max(end, at / 1000); }
+  return { times, end };
 }
 const LAST: Record<Style, number> = { leap: 0.34, arc: 0.3, grow: 0.36, soak: 0.26, crumble: 0.78, fade: 0.18 }, SETTLE = 0.42;
 export const ELEVATION = 0.86;
@@ -62,16 +54,18 @@ export const nestAt = (n: number): V3 => [4.95 + n * 0.52, 0, Z0 + 2 * ROW - 0.5
 const eggs: Paint[] = [inks('#DDEFE6', '#8FC6B7', '#5B9C94'), inks('#F6E0C4', '#E9B979', '#B87A3C'), inks('#E6D7F2', '#B79AD8', '#7C5AA8'), inks('#F7D3D0', '#E08E90', '#A9525C')];
 const stuff: Paint[] = [inks('#D8434F', '#F7ABA0', '#7E2531'), inks('#F0B02E', '#FFF1B8', '#A9701B'), inks('#9460D6', '#E2CCF8', '#573587'), inks('#F7F4EA', '#CFE3EC', '#7FA0B4')];
 const wood = inks('#A97C4E', '#DDB982', '#7C5533'), stone = inks('#B9ACB0', '#EFE6DA', '#7D6F78'), dull = inks('#6E6272', '#8C8090', '#4B4152'), back = inks('#2F7F83', '#F4E9CF', '#1D4F55'), brass = inks('#8C5A22', '#FFC46A', '#6B431D'), iron = inks('#4A3A52', '#6B5A70', '#2E2236');
-const leaf = inks('#2F5B3C', '#9DB65A', '#3D2C28'), bush = inks('#23503F', '#86B26A', '#33251F'), fir = inks('#1C3F43', '#5E9A74', '#3A2830'), bark = inks('#5D4436', '#8A6A50', '#4B352C'), gilt = inks('#F2B53C', '#FFE7A8', '#8C5A22');
+const leaf = inks('#2B5240', '#7E9A5C', '#3D2C28'), vines = inks('#24473F', '#56785A', '#33251F'), bush = inks('#23503F', '#86B26A', '#33251F'), fir = inks('#1C3F43', '#5E9A74', '#3A2830'), bark = inks('#5D4436', '#8A6A50', '#4B352C'), gilt = inks('#F2B53C', '#FFE7A8', '#8C5A22');
 const crag: Paint[] = [inks('#4A2A3C', '#94606C', '#3A2030'), inks('#533B32', '#A07C58', '#3E2A22'), inks('#352B50', '#75669C', '#291F40')], tints: V3[] = ['#E0455E', '#F2A52E', '#9468E0'].map(rgb);
-/** Boulders that wait to be dug: quieter than anything that lives here. */
-const heap = crag.map((p) => p.map((q) => q.map((v) => v * 0.84) as V3) as Paint);
+/** The doors of sealed caves: stone soaked in the cave's own colour. */
+const heap = [inks('#4B2436', '#B2566A', '#E0455E'), inks('#5A3A26', '#BC8747', '#F2A52E'), inks('#332753', '#8567BE', '#9468E0')];
 /** What grows in a space once it is dug, by the look of its cave card. */
 const looks: { mesh: PropName; paint: Paint }[] = [
   { mesh: 'gem', paint: inks('#6A3FB4', '#D9B4FF', '#4A2B80') }, { mesh: 'cap', paint: inks('#C23A4C', '#FFB08C', '#8A2F35') }, { mesh: 'fern', paint: inks('#1F6152', '#8FCF8A', '#2C5A4F') },
   { mesh: 'gem', paint: inks('#1F7F92', '#A5F4EE', '#1F5C6C') }, { mesh: 'cap', paint: inks('#C9791E', '#FFD884', '#8D5A1A') },
 ];
 const plants: Partial<Record<Name, 1 | 2>> = { tree: 1, tuft: 1, fern: 1, cap: 1, gem: 1, rock: 1, fire: 1, vine: 2, lantern: 2, drip: 2, root: 2 };
+/** Where each kind of figure turns, see rig.ts. Whatever is not here has no joints. */
+const hinged: Partial<Record<Name, ReturnType<typeof hingesOf>>> = Object.fromEntries([...kinds.map((k) => k.name.toLowerCase()), 'explorer'].map((n) => [n, hingesOf(n)]));
 const flats: Record<FlatName, number> = { shadow: 3, pool: 7, ring: 4, sign: 2, flame: 6 };
 const still = (paint: Paint, mesh: Name, at: V3, size = 1, yaw = 0, seed = 0): Item => ({ mesh, at, size, yaw, paint, seed, t: 1, wait: 0, rest: 1, style: 'grow', from: at, shine: 0, sway: 0, alive: false, solid: 1 });
 
@@ -86,11 +80,11 @@ const dressing: readonly Item[] = (() => {
   for (const c of [0, 1, 2]) {
     const y = (2 - c) * RISE, zc = Z0 + c * ROW;
     for (const x of [-COL, 0, COL]) put(brass, 'lantern', [x, y + 0.98, zc - 0.52], 0.86, 0, { shine: 1, sway: 0.5 });
-    for (const x of [-5.15, -2.72, -1.86, 0.45, 1.84, 2.76, 4.62]) if (r() < 0.8) put(leaf, 'vine', [x + r() * 0.1, crown(c, x) - 0.12, zc - 0.94], 0.75 + r() * 0.4, (r() - 0.5) * 0.3, { sway: 0.8 });
-    for (const x of [-4.55, -0.42, 4.85]) put(bark, 'root', [x + r() * 0.2, crown(c, x) - 0.16, zc - 0.93], 0.7 + r() * 0.25, (r() - 0.5) * 0.4);
+    for (const x of [-5.15, -2.72, -1.86, 0.45, 1.84, 2.76, 4.62]) if (r() < 0.45) put(vines, 'vine', [x + r() * 0.1, crown(c, x) - 0.12, zc - 0.94], 0.75 + r() * 0.4, (r() - 0.5) * 0.3, { sway: 0.8 });
+    for (const x of [-4.55, 4.85]) put(bark, 'root', [x + r() * 0.2, crown(c, x) - 0.16, zc - 0.93], 0.7 + r() * 0.25, (r() - 0.5) * 0.4);
     for (let i = 0; i < 4; i++) put(inks('#1E1220', '#3A2433', '#1E1220'), 'drip', [X0 + i * COL + (r() - 0.5) * 0.1, y + 1.02, zc - 0.99], 1.05 + r() * 0.3, r() < 0.5 ? 0 : 0.2);
     for (let i = 0; i < 9; i++) { const x = -5.9 + r() * 11.6; if (c < 2 && x > 5.1) continue; put(leaf, 'tuft', [x, y - 0.03, zc + 1.66 + r() * 0.1], 0.62 + r() * 0.5, r() * 6, { sway: 1 }); }
-    for (const x of [-4.62, -2.3, 0, 2.3, 4.55]) for (const d of [-0.16, 0.2]) if (r() < 0.75) put(r() < 0.6 ? leaf : bush, r() < 0.6 ? 'tuft' : 'fern', [x + d, y, zc - 0.74 + r() * 0.08], 0.6 + r() * 0.35, r() * 6, { sway: 1 });
+    for (const x of [-4.62, 4.55]) for (const d of [-0.16, 0.2]) if (r() < 0.7) put(r() < 0.6 ? leaf : bush, r() < 0.6 ? 'tuft' : 'fern', [x + d, y, zc - 0.74 + r() * 0.08], 0.6 + r() * 0.35, r() * 6, { sway: 1 });
     for (let i = 0; i < 7; i++) { const x = -5.7 + r() * 11.2; put(leaf, 'tuft', [x, crown(c, x) - 0.08, zc - 1.2 - r() * 0.2], 0.6 + r() * 0.5, r() * 6, { sway: 1 }); }
     // The two ends of a ledge are closed by boulders and firs, so it reads as cut from a mountain.
     for (const e of [-1, 1]) {
@@ -104,7 +98,6 @@ const dressing: readonly Item[] = (() => {
   put(crag[1], 'rock', [5.2, RISE, Z0 + ROW + 0.62], 0.42, 1); put(crag[1], 'rock', [6.1, RISE + 0.02, Z0 + ROW - 0.1], 0.5, 3); put(bush, 'fern', [5.12, RISE, Z0 + ROW + 0.35], 0.6, 2, { sway: 1 });
   put(iron, 'fire', [5.72, 0, 4.12], 0.92, 0, { shine: 1, paint: [rgb('#5B4C5E'), rgb('#FF8A2E'), rgb('#5D3A28')] });
   put(looks[0].paint, 'gem', [5.95, 0, 2.42], 0.95, 0.6, { shine: 1.7 }); put(leaf, 'tuft', [5.0, 0, 5.0], 0.8, 1, { sway: 1 });
-  for (const c of [0, 1, 2]) for (const x of [-COL, 0, COL]) { put(leaf, 'tuft', [x + (r() - 0.5) * 0.12, (2 - c) * RISE, Z0 + c * ROW - 0.22 + r() * 0.1], 0.5 + r() * 0.2, r() * 6, { sway: 1 }); }
   // The near slope, close under the lowest path: ferns, stones and small lights in the grass.
   for (let i = 0; i < 34; i++) { const x = -6.4 + (i / 33) * 12.8 + (r() - 0.5) * 0.3, z = 5.25 + r() * 0.95, y = -0.16 - 0.34 * (z - 4.95) ** 1.3, k = r(); if (k < 0.36) put(bush, 'fern', [x, y, z], 0.75 + r() * 0.5, r() * 6, { sway: 1 }); else if (k < 0.6) put(leaf, 'tuft', [x, y, z], 0.9 + r() * 0.6, r() * 6, { sway: 1 }); else if (k < 0.8) put(crag[2], 'rock', [x, y, z], 0.3 + r() * 0.4, r() * 6); else put(looks[r() < 0.5 ? 0 : 3].paint, r() < 0.5 ? 'cap' : 'gem', [x, y, z], 0.55 + r() * 0.35, r() * 6, { shine: 1.7 }); }
   // Down the slope in front, up behind, and out to the sides.
@@ -208,7 +201,7 @@ export class HillScene {
     this.mood = { round: s.round, caves: this.dug }; this.fx?.ambient(this.mood);
     this.sun(s.round, this.owner < 0 || !old.size);
     if (at_once) { this.lit.set(this.goal); this.flash.fill(0); this.placed = this.clock; if (moved) this.stand(null); else if (this.stood) this.stand(this.stood); return; }
-    this.stage(want, old, opts.moments ?? [], who);
+    this.stage(want, old, opts.moments ?? [], who, s.keepers.map((k) => k.seat));
   }
   /** The time of day follows the rounds, and takes two seconds to turn. */
   private sun(round: number, now: boolean) {
@@ -222,25 +215,26 @@ export class HillScene {
     if (!quiet) for (const q of late) q.run();
     this.gone = []; if (quiet) { this.acts.clear(); }
   }
-  private stage(want: Map<string, Item>, old: Map<string, Item>, list: Moment[], who: number) {
+  private stage(want: Map<string, Item>, old: Map<string, Item>, list: Moment[], who: number, seats: Seat[]) {
     const own = list.filter((m) => !('who' in m) || m.who === who), digs = new Map<string, number>(), hits = new Map<string, number>(), later = (at: number, run: () => void) => this.queue.push({ at: this.clock + at, run }), name = (p: { c: number; i: number }) => `${p.c}${p.i}`;
     // Two causes at most are heard, a little apart. `hit` is when the last of them strikes.
-    const causes = own.filter((m) => m.t === 'walk' || m.t === 'dig' || m.t === 'lure'); let hit = -BEAT.gap;
-    causes.forEach((m, n) => {
+    let hit = 0;
+    list.filter((m) => m.t === 'walk' || m.t === 'dig' || m.t === 'lure').forEach((m, n) => {
+      if (m.who !== who) return;
       const at = Math.min(n, 1) * 0.24 + Math.max(0, n - 1) * 0.08, big = m.t === 'lure' && kinds[dragons[m.id].kind].size === 'large';
       if (m.t === 'walk') { hit = Math.max(hit, at); for (let i = 0; i < 4; i++) later(at + i * 0.07, () => this.lift(m.c, i, 0.55)); }
       if (m.t === 'dig') {
-        const p = spaceAt(m.at.c, m.at.i), crack = at + BEAT.dig; digs.set(name(m.at), crack); hit = Math.max(hit, crack);
+        const at_ = spaceAt(m.at.c, m.at.i), p: V3 = [at_[0], at_[1], at_[2] - 0.35], crack = at + TIMING.dig / 1000; digs.set(name(m.at), crack); hit = Math.max(hit, crack);
         later(this.calm ? crack : crack - 0.1, () => this.burst('rubble', p, { color: tints[m.at.c] })); later(crack + 0.06, () => this.lift(m.at.c, m.at.i, 1.5));
       }
       if (m.t === 'lure') {
-        const down = at + BEAT.land; hits.set(name(m.at), down); hit = Math.max(hit, down); later(at, () => this.lift(m.at.c, m.at.i, 1.3));
+        const down = at + TIMING.land / 1000; hits.set(name(m.at), down); hit = Math.max(hit, down); later(at, () => this.lift(m.at.c, m.at.i, 1.3));
         if (big) later(down - 0.02, () => { if (!this.calm) this.pushT = 0; });
         if (big) later(down + 0.36, () => { this.play(`dragon${name(m.at)}:${m.id}`, 'roar'); if (this.calm) return; const p = spaceAt(m.at.c, m.at.i); this.burst('fire', [p[0] + 0.05, p[1] + 1.15, p[2] + 0.55], { to: [p[0] + 0.5, p[1] + 1.05, p[2] + 1.7], size: 0.7 }); });
       }
     });
     // Then what it earned, one touch at a time.
-    const { times, end } = beats(own, hit), used = new Map<string, number>(), at = (k: string) => { const t = times.get(k), n = used.get(k) ?? 0; used.set(k, n + 1); return t ? t[Math.min(n, t.length - 1)] : Math.max(0, hit) + BEAT.gap; };
+    const { times, end } = beats(list, seats), used = new Map<string, number>(), at = (k: string) => { const t = times.get(k), n = used.get(k) ?? 0; used.set(k, n + 1); return t ? t[Math.min(n, t.length - 1)] : hit + SOON; };
     const fresh = [...want].filter(([k, it]) => { const o = old.get(k); return !(o && o.mesh === it.mesh); });
     for (const [k, it] of want) { const o = old.get(k); if (o && o.mesh === it.mesh) { it.t = o.t; it.wait = o.wait; it.rest = o.rest; it.style = o.style; it.from = o.from; } }
     for (const [k, it] of fresh) {
@@ -248,24 +242,24 @@ export class HillScene {
       it.t = 0; it.rest = this.calm ? 1 : 0; it.wait = dug !== undefined ? dug + 0.1 : 0;
       if (k.startsWith('dragon')) { it.style = 'leap'; touch = hits.get(spot) ?? -1; it.from = [it.at[0], it.at[1] + 0.05, it.at[2] - 0.95]; }
       else if (/^(egg|campegg)/.test(k)) { it.style = 'arc'; it.from = [it.at[0] * 0.98, it.at[1] + 1.9, it.at[2] - 0.5]; touch = at('egg'); }
-      else if (k.startsWith('store')) { const w = this.walker.to; it.style = 'arc'; it.from = [mix(it.at[0], w[0], 0.35), it.at[1] + 1.5, it.at[2] + 1.5]; touch = at('res' + k.split(':')[1]); }
+      else if (k.startsWith('store')) { const w = this.walker.to; it.style = 'arc'; it.from = [mix(it.at[0], w[0], 0.35), it.at[1] + 1.5, it.at[2] + 1.5]; touch = at(food[+k.split(':')[1]]); }
       else if (k.startsWith('under')) { it.style = 'arc'; it.from = [it.at[0], it.at[1] + 0.04, it.at[2] + 0.95]; touch = at('tuck'); }
       else if (k.startsWith('sign') || k.startsWith('stone')) it.style = 'soak';
       else if (k.startsWith('nest')) it.wait = Math.max(0, (hits.get(spot) ?? 0) - 0.1);
       if (this.calm) it.style = 'soak';
       // It leaves early enough to touch down on the beat. When there is no time for that, it is already on its way.
-      if (touch >= 0) { const go = touch - LAST[it.style]; it.wait = Math.max(0, go); if (go < 0) it.t = Math.min(0.55, -go / LAST[it.style]); }
+      if (touch >= 0) { const go = touch - LAST[it.style]; it.wait = Math.max(0, go); if (go < 0) it.t = Math.min(0.97, -go / LAST[it.style]); }
     }
     for (const [k, o] of old) if (!want.has(k) && !k.startsWith('sign')) { const heap = k.startsWith('rock'); this.gone.push({ ...o, t: 0, wait: heap ? digs.get(k.slice(4)) ?? 0 : 0, style: heap && !this.calm ? 'crumble' : 'fade' }); }
     const by = () => { const w = this.walker.to; return [w[0], w[1] + 0.75, w[2]] as V3; };
     for (const m of own) {
       const t = (k: string) => times.get(k)?.[0] ?? end;
-      if (m.t === 'res' && m.n > 0) later(t('res' + m.r), () => this.burst(food[m.r], by(), { n: Math.min(5, m.n), size: 0.8 }));
+      if (m.t === 'res' && m.n > 0) later(t(food[m.r]), () => this.burst(food[m.r], by(), { n: Math.min(5, m.n), size: 0.8 }));
       if (m.t === 'coin' && m.n > 0) later(t('coin'), () => this.burst('coin', by(), { n: Math.min(6, m.n), size: 0.8 }));
-      if (m.t === 'card') later(t('card'), () => this.burst('spark', by(), { color: m.of === 'dragon' ? back[0] : tints[1] }));
-      if (m.t === 'guild') later(t('guild'), () => this.burst('guild', this.walker.to));
+      if (m.t === 'card') later(t('draw'), () => this.burst('spark', by(), { color: m.of === 'dragon' ? back[0] : tints[1] }));
+      if (m.t === 'guild') later(t('guild'), () => { this.burst('guild', this.walker.to); this.cheer('happy'); });
       if (m.t === 'cache' || m.t === 'tuck' || m.t === 'grown') {
-        const p = spaceAt(m.at.c, m.at.i); later(t(m.t === 'cache' ? 'res' + m.r : m.t), () => { this.play(`dragon${name(m.at)}:`, m.t === 'cache' ? 'eat' : 'happy'); if (m.t !== 'cache') this.burst(m.t, [p[0], p[1] + 0.5, p[2]], { n: m.t === 'tuck' ? m.n : undefined }); if (m.t === 'grown') this.lift(m.at.c, m.at.i, 0.8); });
+        const p = spaceAt(m.at.c, m.at.i); later(t(m.t === 'cache' ? food[m.r] : m.t), () => { this.play(`dragon${name(m.at)}:`, m.t === 'cache' ? 'eat' : 'happy'); if (m.t !== 'cache') this.burst(m.t, [p[0], p[1] + 0.5, p[2]], { n: m.t === 'tuck' ? m.n : undefined }); if (m.t === 'grown') this.lift(m.at.c, m.at.i, 0.8); });
       }
     }
     const all = (act: Act) => { let q = 0; for (const [k, it] of want) if (it.alive) later(end + 0.07 * q++, () => this.play(k, act)); };
@@ -279,6 +273,8 @@ export class HillScene {
     if (this.calm) return;
     for (const [k, it] of this.items) if (it.alive && k.startsWith(key)) { this.acts.set(k, { act, t: 0 }); return; }
   }
+  /** The explorer does something, unless it is on its way. */
+  private cheer(act: Act) { if (!this.calm && this.walker.t >= 1) this.acts.set('explorer', { act, t: 0 }); }
   /** Ask the dragon in a space to do something, for anyone outside. */
   act(c: number, i: number, what: Act) { this.play(`dragon${c}${i}:`, what); }
 
@@ -287,7 +283,7 @@ export class HillScene {
     const out = new Map<string, Item>(), put = (id: string, it: Item, more: Partial<Item> = {}) => out.set(id, { ...it, ...more });
     k.rooms.forEach((row, c) => row.forEach((r, i) => {
       const [x, y, z] = spaceAt(c, i), id = `${c}${i}`;
-      if (r.cave === null) { put(`rock${id}`, still(heap[c], 'scree', [x, y - 0.03, z - 0.12], 0.94, i * 0.4 + c * 0.3 - 0.6, i * 3 + c)); return; }
+      if (r.cave === null) { put(`rock${id}`, still(heap[c], 'scree', [x, y - 0.02, z - 0.62], 0.98, 0, i * 3 + c), { shine: 0.34 }); return; }
       const look = looks[r.cave < 0 ? [1, 4, 0][c] : ((r.cave * 7) % 5)], leafy = look.mesh === 'fern', more = { shine: leafy ? 0 : 1.75, sway: leafy ? 1 : 0 };
       put(`grow${id}`, still(look.paint, look.mesh, [x - 0.86, y, z - 0.48], 0.86, i + c, i + c), more); put(`grew${id}`, still(look.paint, look.mesh, [x + 0.88, y, z - 0.54], 0.62, i * 2 + 1, i), more);
       if (r.dragon === null) return;
@@ -387,6 +383,7 @@ export class HillScene {
     if (w.t < 1) {
       const n = Math.max(1, Math.round(w.last * 6)), foot = Math.floor(w.t * n); w.t = Math.min(1, w.t + dt / w.last);
       if (Math.floor(w.t * n) > foot) this.burst('step', [mix(w.from[0], w.to[0], w.t), mix(w.from[1], w.to[1], w.t) + 0.02, mix(w.from[2], w.to[2], w.t)]);
+      if (w.t === 1 && this.stood && !this.trail.length) this.cheer('wake');
       if (w.t === 1 && this.stood) { const { c } = this.stood, k = Math.round((w.to[0] - X0) / COL + 0.5) - 1; if (k >= 0 && k < 4) { this.lift(c, k, 0.6); this.play(`dragon${c}${k}:`, 'wake'); } }
     } else if (this.trail.length) {
       const to = this.trail.shift()!, far = Math.hypot(to[0] - w.to[0], to[2] - w.to[2]);
@@ -407,25 +404,27 @@ export class HillScene {
     for (const p of this.rings) this.put('ring').add(p[0], p[1] + 0.035, p[2], 2.2, 0, 0.98 * ease(this.ringT), 0, 0, gilt);
     if (this.opts.bare) return;
     const w = this.walker, t = w.t, n = Math.max(1, Math.round(w.last * 6)), step = t < 1 ? Math.abs(Math.sin(t * Math.PI * n)) : 0, x = mix(w.from[0], w.to[0], t), y = mix(w.from[1], w.to[1], t), z = mix(w.from[2], w.to[2], t);
-    this.put('explorer').add(x, y + step * 0.07, z, 1.08, t < 1 ? w.face * 0.8 : 0, 1, 3, 0, w.paint, 0, 0, 3, calm, 1 + 0.05 * (step - 0.5) * (t < 1 ? 1 : 0)); this.shade(x, y + 0.03, z, 0.72, 0.62);
+    const e = this.acts.get('explorer');
+    this.put('explorer').add(x, y + step * 0.07, z, 1.08, t < 1 ? w.face * 0.8 + 0.10 * Math.sin(t * Math.PI * n) : 0, 1, 3, 0, w.paint, e ? ACTS[e.act].id : 0, e ? e.t : 0, 3, calm, 1 + 0.05 * (step - 0.5) * (t < 1 ? 1 : 0)); this.shade(x, y + 0.03, z, 0.72, 0.62);
   }
   private pose(k: string, it: Item) {
-    let [x, y, z] = it.at, size = it.size, solid = it.solid, squash = 1, flash = 0; const { t, wait } = it, calm = this.calm ? 0 : 1;
+    let [x, y, z] = it.at, size = it.size, solid = it.solid, squash = 1, flash = 0, act = 0, along = 0; const { t, wait } = it, calm = this.calm ? 0 : 1;
     if (t < 1) {
       if (wait > 0) return;
       if (it.style === 'soak' || this.calm) solid *= ease(t);
       else if (it.style === 'leap') {
         // A breath in the glow of the cave first, then out in one bound.
         const g = clamp((t - 0.2) / 0.8), e = g * g * (2.2 - 1.2 * g); solid *= clamp(t / 0.22); x = mix(it.from[0], x, e); z = mix(it.from[2], z, ease(g)); y = mix(it.from[1], y, g) + 1.05 * 4 * g * (1 - g); size *= mix(0.62, 1, ease(clamp(t * 1.4)));
-        squash = t < 0.2 ? 1 - 0.14 * Math.sin((t / 0.2) * Math.PI * 0.5) : 1 + 0.10 * Math.sin(g * Math.PI); flash = 0.45 * (1 - t);
+        act = ACTS.land.id; along = g - 1; flash = 0.45 * (1 - t);
       } else if (it.style === 'arc') { const e = t; x = mix(it.from[0], x, 1 - (1 - e) ** 2); z = mix(it.from[2], z, 1 - (1 - e) ** 2); const low = it.mesh === 'slab'; y = mix(it.from[1], y, e * e) + (low ? 0.02 : 0.35) * 4 * e * (1 - e); if (!low) size *= mix(0.5, 1, clamp(e * 2.5)); solid *= clamp(e * (low ? 2.5 : 5)); flash = low ? 0 : 0.35 * (1 - e); }
       else { const e = 1 - (1 - t) ** 3; size *= Math.max(0.02, e * (1 + 0.14 * Math.sin(e * Math.PI))); }
-    } else if (it.rest < 1) { const r = it.rest, big = it.style === 'leap' ? 0.17 : it.style === 'arc' && it.mesh !== 'slab' ? 0.13 : 0; squash = 1 - big * Math.exp(-r * 4.5) * Math.cos(r * 9.5); flash = it.style === 'leap' ? 0.35 * (1 - r) ** 3 : 0; }
+    } else if (it.rest < 1) { const r = it.rest; if (it.style === 'arc' && it.mesh !== 'slab') squash = 1 - 0.13 * Math.exp(-r * 4.5) * Math.cos(r * 9.5); flash = it.style === 'leap' ? 0.35 * (1 - r) ** 3 : 0; }
     if (it.mesh === 'sign') { this.put('sign').add(x, y, z, size, 0, solid, 0, it.shine, it.paint); return; }
-    const a = this.acts.get(k), high = clamp(1 - (y - it.at[1]) / 1.6);
-    this.put(it.mesh).add(x, y, z, size, it.yaw, solid, it.seed, it.shine, it.paint, a ? ACTS[a.act].id : 0, a ? a.t : 0, it.seed * 0.37, (it.alive ? 1 : it.sway) * calm, squash, flash);
+    const a = this.acts.get(k); if (a) { act = ACTS[a.act].id; along = a.t; }
+    const high = clamp(1 - (y - it.at[1]) / 1.6);
+    this.put(it.mesh).add(x, y, z, size, it.yaw, solid, it.seed, it.shine, it.paint, act, along, it.seed * 0.37 + (it.alive ? it.at[0] * 1.3 + it.at[1] * 2.9 + 20 : 0), (it.alive ? 1 : it.sway) * calm, squash, flash);
     if (it.alive) this.shade(x, it.at[1] + 0.03, z, 1.75 * it.size * mix(0.7, 1, high), 0.74 * high * clamp(t * 3));
-    else if (it.mesh === 'scree') this.shade(x, it.at[1] + 0.055, z + 0.05, 2.0, 0.7);
+    else if (it.mesh === 'scree') this.shade(x, it.at[1] + 0.055, z + 0.30, 1.9, 0.62);
     else if (it.mesh === 'puck' && k.startsWith('stone')) this.shade(x, y + 0.045, z + 0.02, 0.78, 0.55 * solid);
     else if (it.mesh === 'nest') this.shade(x, y + 0.02, z, 0.62, 0.5);
   }
@@ -445,7 +444,9 @@ export class HillScene {
     const gl = this.gl, m = this.get(name);
     gl.bindVertexArray(m.vao);
     if (this.dirty) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, rows.data.subarray(0, rows.n * FLOATS), gl.DYNAMIC_DRAW); }
-    p.set('1f', 'uKind', kind); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, rows.n);
+    p.set('1f', 'uKind', kind);
+    if (p === this.figure) { const joints = hinged[name]; p.set('1f', 'uBeast', joints ? 1 : name === 'scree' ? 2 : 0); if (joints) for (const [u, x, y, z] of joints) p.set('3f', u, x, y, z); }
+    gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, rows.n);
     this.spent.calls++; this.spent.triangles += (m.n / 3) * rows.n;
   }
   private screen(p: Program) { const gl = this.gl; gl.bindVertexArray(this.get('shadow').vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); this.spent.calls++; }
@@ -490,11 +491,21 @@ export class HillScene {
     gl.depthMask(true); gl.disable(gl.BLEND); this.dirty = false;
     this.end();
   }
-  /** One dragon alone on nothing, for its card. Needs no bloom and leaves clear paper round it. */
-  portrait(id: number, yaw = 0.42) {
-    const d = dragons[id], coat = coats[d.coat], look = axes(0, 0.2), tan: [number, number] = [0.14, 0.14], [tall, back_] = [[0.76, 6.4], [0.88, 7.0], [0.82, 7.6], [0.52, 5.0], [0.56, 6.2], [0.74, 6.2], [0.7, 6.6], [0.52, 5.2], [0.6, 5.2], [0.62, 5.9], [0.52, 4.6], [0.56, 4.8]][d.kind];
-    this.eye = [-look.fwd[0] * back_, tall - look.fwd[1] * back_, -look.fwd[2] * back_]; viewProjection(this.vp, this.eye, look, tan, 1, 20);
-    const name = kinds[d.kind].name.toLowerCase() as MeshName, rows = this.put(name); rows.n = 0; rows.add(0, 0, 0, 1, id % 2 ? -yaw : yaw, 1, id % 17, 0, [rgb(coat.body), rgb(coat.belly), rgb(coat.trim)]);
+  /** One dragon alone on nothing, for its card: as large as fits, feet near the lower edge, clear paper all round. Needs no bloom. */
+  portrait(id: number, yaw = 0.42, pose?: { act: Act; along: number; room: number }) {
+    const d = dragons[id], coat = coats[d.coat], look = axes(0, 0.2), t = 0.14, turn = id % 2 ? -yaw : yaw, name = kinds[d.kind].name.toLowerCase() as MeshName;
+    const v = bytes(raw[name].v), at = new Int16Array(v.buffer, v.byteOffset, v.byteLength / 2), c = Math.cos(turn), s = Math.sin(turn); let back_ = 7, x = 0, y = 0.7;
+    for (let n = 0; n < 8; n++) {
+      let [l, r, lo, hi] = [9, -9, 9, -9];
+      for (let i = 0; i < at.length; i += 8) {
+        const p: V3 = [at[i], at[i + 1], at[i + 2]].map((q) => (q / 32767) * 16) as V3, q: V3 = [c * p[0] - s * p[2], p[1], s * p[0] + c * p[2]], deep = (back_ + dot(q, look.fwd)) * t, u = (dot(q, look.right) - x) / deep, w = (dot(q, look.up) - y) / deep;
+        l = Math.min(l, u); r = Math.max(r, u); lo = Math.min(lo, w); hi = Math.max(hi, w);
+      }
+      x += ((l + r) / 2) * back_ * t; back_ *= Math.max(r - l, hi - lo) / 1.8; y += (lo + 0.9) * back_ * t;
+    }
+    if (pose) { back_ *= pose.room; y += 0.35 * (pose.room - 1); }
+    this.eye = [0, 1, 2].map((i) => look.right[i] * x + look.up[i] * y - look.fwd[i] * back_) as V3; viewProjection(this.vp, this.eye, look, [t, t], 1, 30);
+    const rows = this.put(name); rows.n = 0; rows.add(0, 0, 0, 1, turn, 1, id % 17, 0, [rgb(coat.body), rgb(coat.belly), rgb(coat.trim)], pose ? ACTS[pose.act].id : 0, pose?.along ?? 0, id * 0.37, pose ? 1 : 0);
     this.begin(0); this.use(this.figure, 1); this.dirty = true; this.batch(this.figure, name, 0);
     this.gl.bindVertexArray(null); this.gl.flush();
   }

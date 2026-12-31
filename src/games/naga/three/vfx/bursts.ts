@@ -31,7 +31,7 @@ const skirt: Look = { s: S.puff, frames: 2, layer: 0, a: 0.86, soft: 0.2, from: 
 const plume: Look = { ...skirt, a: 0.8, to: 1.25, drag: 3.4, rise: 1.3, curl: 0.9 };
 const soot: Look = { ...skirt, a: 0.62, from: 0.4, to: 1.5, hold: 0.05, drag: 1.6, rise: 1.5, curl: 1.6 };
 // Light
-const flash: Look = { s: S.glow, layer: 2, a: 0.85, add: 0.55, glow: 0.9, from: 0.7, to: 1.15, soft: 0.8, hold: 0.1, fade: 0.1 };
+const flash: Look = { s: S.glow, layer: 2, a: 0.5, add: 0.4, glow: 0.7, from: 0.7, to: 1.15, soft: 0.8, hold: 0.1, fade: 0.1 };
 const star: Look = { s: S.star, layer: 2, a: 1, add: 0.35, glow: 1, from: 0.35, to: 1.1, hold: 0.3, fade: 0.8, soft: 0.08 };
 const glint: Look = { ...star, from: 0.6, to: 1, hold: 0.15 };
 const streak: Look = { s: S.streak, layer: 2, a: 1, add: 0.35, glow: 0.9, from: 1, to: 0.55, aim: 0.42, drag: 5, hold: 0.25, fade: 0.8, soft: 0.1, wide: 0.75 };

@@ -9,7 +9,7 @@ import { Txt } from '../components/Txt';
 const DEBUG = process.env.EXPO_PUBLIC_GL_DEBUG === '1';
 
 export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
-export type Scene = { resize(w: number, h: number): void; step(dt: number): void; render(): void };
+export type Scene = { resize(w: number, h: number): void; step(dt: number): void; render(): void; /** Give GPU memory back; called once, when the view goes away. */ dispose?(): void };
 type Props<T extends Scene> = {
   bg: string; make: (gl: GL) => T; onReady: (scene: T) => void;
   onFrame?: (scene: T) => void;
@@ -73,6 +73,8 @@ export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [focused, ready, shown]);
+
+  useEffect(() => () => { try { scene.current?.dispose?.(); } catch { /* the context went first and took it all along */ } scene.current = null; }, []);
 
   return (
     <Animated.View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">

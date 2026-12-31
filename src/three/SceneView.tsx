@@ -1,0 +1,82 @@
+import { useIsFocused } from 'expo-router';
+import { GLView } from 'expo-gl';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Txt } from '../components/Txt';
+
+/** CI's simulator build prints what the GPU says over the scene. Never set in a real build. */
+const DEBUG = process.env.EXPO_PUBLIC_GL_DEBUG === '1';
+
+export type GL = WebGL2RenderingContext & { endFrameEXP?: () => void };
+export type Scene = { resize(w: number, h: number): void; step(dt: number): void; render(): void };
+type Props<T extends Scene> = {
+  bg: string; make: (gl: GL) => T; onReady: (scene: T) => void;
+  onFrame?: (scene: T) => void;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** Hosts a 3D scene and drives it every frame while its screen is in front. */
+export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }: Props<T>) {
+  const focused = useIsFocused();
+  const scene = useRef<T | null>(null);
+  const gl = useRef<GL | null>(null);
+  const frame = useRef(onFrame);
+  useEffect(() => { frame.current = onFrame; });
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [report, setReport] = useState('no context yet');
+
+  const create = useCallback((ctx: unknown) => {
+    const t0 = Date.now();
+    try {
+      gl.current = ctx as GL;
+      scene.current = make(ctx as GL);
+      onReady(scene.current);
+      setReady(true);
+      if (DEBUG) setReport(`${gl.current.getParameter(gl.current.RENDERER)} setup ${Date.now() - t0}ms err ${gl.current.getError()}`);
+    } catch (e) {
+      console.warn('3D scene failed to start', e);
+      setFailed(true);
+      setReport(String(e));
+    }
+    // The GL context is created once; later prop changes go through the scene object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !ready) return;
+    let raf = 0, last = 0, frames = 0;
+    const tick = (now: number) => {
+      const s = scene.current, g = gl.current;
+      if (s && g) {
+        s.resize(g.drawingBufferWidth, g.drawingBufferHeight);
+        s.step(last ? (now - last) / 1000 : 1 / 60);
+        frame.current?.(s);
+        const t0 = Date.now();
+        s.render();
+        // getError waits for the GPU, so a slow software renderer cannot fall minutes behind.
+        if (DEBUG) {
+          const err = g.getError(); frames++;
+          if (err || frames % 10 === 0) setReport((r) => `${r.split('\n')[0]}\nframe ${frames}: ${Date.now() - t0}ms ${g.drawingBufferWidth}x${g.drawingBufferHeight} err ${err}`);
+        }
+      }
+      last = now;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [focused, ready]);
+
+  return (
+    <View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">
+      {failed
+        ? <Txt style={{ margin: 24 }}>The 3D table could not start on this device. Restart the app to try again.</Txt>
+        : <GLView style={DEBUG ? styles.tiny : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : 4} onContextCreate={create} />}
+      {DEBUG && <Txt v="label" style={{ position: 'absolute', left: 8, right: 8, top: 0, fontSize: 12 }}>{report}</Txt>}
+    </View>
+  );
+}
+const styles = StyleSheet.create({
+  // CI has no GPU: draw a quarter of the size each way and blow it up.
+  tiny: { position: 'absolute', left: 0, top: 0, width: '25%', height: '25%', transformOrigin: '0% 0%', transform: [{ scale: 4 }] },
+});

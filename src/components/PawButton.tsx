@@ -6,6 +6,9 @@ const glyphs = {
   back: 'M14 6l-6 6 6 6',
   undo: 'M8 6L4 10l4 4M4 10h10a4.500 4.500 0 0 1 0 9h-3',
   settings: 'M5 8h6M19 8h0M5 16h0M13 16h6M12 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 16a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  up: 'M12 19V6M6 12l6-6 6 6',
+  down: 'M12 5v13M6 12l6 6 6-6',
+  cards: 'M5 9l9-3 3 11-9 3ZM15 6l5 2-3 9',
   close: 'M7 7l10 10M17 7L7 17',
 } as const;
 

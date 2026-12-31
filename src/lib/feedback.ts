@@ -12,6 +12,12 @@ export type Cue =
   | 'win'
   | 'lose'
   | 'tap'
+  | 'block'
+  | 'bridge'
+  | 'bloom'
+  | 'hop'
+  | 'card'
+  | 'goods'
   | 'invalid';
 
 type SoundCue = Exclude<Cue, 'invalid'>;
@@ -27,6 +33,13 @@ const SOUNDS: Record<SoundCue, { source: number; voices: number; volume: number 
   win: { source: require('../../assets/sounds/win.wav'), voices: 1, volume: 1 },
   lose: { source: require('../../assets/sounds/lose.wav'), voices: 1, volume: 0.8 },
   tap: { source: require('../../assets/sounds/tap.wav'), voices: 2, volume: 0.45 },
+  // A tall stack can land pieces 75 ms apart: four voices let each one ring out before its player is reused.
+  block: { source: require('../../assets/sounds/block.wav'), voices: 4, volume: 0.7 },
+  bridge: { source: require('../../assets/sounds/bridge.wav'), voices: 4, volume: 0.65 },
+  bloom: { source: require('../../assets/sounds/bloom.wav'), voices: 1, volume: 0.9 },
+  hop: { source: require('../../assets/sounds/hop.wav'), voices: 2, volume: 0.65 },
+  card: { source: require('../../assets/sounds/card.wav'), voices: 2, volume: 0.7 },
+  goods: { source: require('../../assets/sounds/goods.wav'), voices: 1, volume: 0.75 },
 };
 
 const { ImpactFeedbackStyle: Impact, NotificationFeedbackType: Notice, AndroidHaptics } = Haptics;
@@ -41,6 +54,12 @@ const IOS_HAPTICS: Record<Cue, () => Promise<void>> = {
   win: () => Haptics.notificationAsync(Notice.Success),
   lose: () => Haptics.impactAsync(Impact.Soft),
   tap: () => Haptics.selectionAsync(),
+  block: () => Haptics.selectionAsync(),
+  bridge: () => Haptics.selectionAsync(),
+  bloom: () => Haptics.impactAsync(Impact.Soft),
+  hop: () => Haptics.impactAsync(Impact.Light),
+  card: () => Haptics.selectionAsync(),
+  goods: () => Haptics.impactAsync(Impact.Light),
   invalid: () => Haptics.notificationAsync(Notice.Error),
 };
 
@@ -54,6 +73,12 @@ const ANDROID_HAPTICS: Record<Cue, Haptics.AndroidHaptics> = {
   win: AndroidHaptics.Confirm,
   lose: AndroidHaptics.Context_Click,
   tap: AndroidHaptics.Clock_Tick,
+  block: AndroidHaptics.Clock_Tick,
+  bridge: AndroidHaptics.Clock_Tick,
+  bloom: AndroidHaptics.Context_Click,
+  hop: AndroidHaptics.Virtual_Key,
+  card: AndroidHaptics.Clock_Tick,
+  goods: AndroidHaptics.Virtual_Key,
   invalid: AndroidHaptics.Reject,
 };
 

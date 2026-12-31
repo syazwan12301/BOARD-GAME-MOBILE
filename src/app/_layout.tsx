@@ -27,6 +27,9 @@ export default function Layout() {
         {/* The board owns horizontal drags, so no edge swipe here. */}
         <Stack.Screen name="kucing/play" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="kucing/learn" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="tangga/index" />
+        <Stack.Screen name="tangga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
+        <Stack.Screen name="tangga/learn" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="settings" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: color.paper } }} />
       </Stack>
     </>

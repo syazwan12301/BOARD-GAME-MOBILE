@@ -1,4 +1,4 @@
-// Synthesises every Kucing Jeli sound effect from scratch. No dependencies, no samples.
+// Synthesises every sound effect in the app from scratch. No dependencies, no samples.
 //   node scripts/make-sounds.mjs
 // Noise is seeded, so the same script always writes byte-identical files.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -160,6 +160,66 @@ const sounds = {
   tap() {
     const out = buffer(0.045);
     tone(out, 0, 0.045, (t) => glide(1500, 950, t / 0.015), (t) => pluck(t, 0.001, 0.008));
+    return out;
+  },
+
+  // Tangga Lotong. `block` and `bridge` may repeat every 75 ms, so both die away quickly.
+  block() {
+    const out = buffer(0.15);
+    // Low puff of crumb under a round, slightly springy body.
+    splash(out, 0, 0.05, 81, () => 850, 1, (t) => 0.45 * pluck(t, 0.003, 0.009));
+    tone(out, 0, 0.14, (t) => glide(780, 440, t / 0.04), (t) => pluck(t, 0.004, 0.024), 0.15);
+    return out;
+  },
+  bridge() {
+    const out = buffer(0.14);
+    // Two feet: the second lands a touch lower and softer.
+    for (const [at, f, gain, seed] of [[0, 1320, 1, 91], [0.05, 1130, 0.8, 92]]) {
+      splash(out, at, 0.03, seed, () => 3600, 1.1, (t) => 0.55 * gain * pluck(t, 0.001, 0.004));
+      tone(out, at, 0.08, (t) => glide(f * 1.12, f, t / 0.008), (t) => gain * pluck(t, 0.0015, 0.011));
+      tone(out, at, 0.04, () => f * 2.63, (t) => 0.3 * gain * pluck(t, 0.001, 0.005));
+    }
+    return out;
+  },
+  bloom() {
+    const out = buffer(0.56);
+    // An open fifth, then one step up. A quiet lower octave keeps it warm.
+    [440, 659.25, 739.99].forEach((f, i) => {
+      const at = i * 0.085;
+      const decay = 0.07 + i * 0.015;
+      tone(out, at, 0.56 - at, () => f, (t) => (0.6 + i * 0.08) * pluck(t, 0.006, decay), 0.14);
+      tone(out, at, 0.56 - at, () => f / 2, (t) => 0.16 * pluck(t, 0.008, decay));
+      tone(out, at, 0.08, () => f * 3.01, (t) => 0.07 * pluck(t, 0.003, 0.018));
+    });
+    return out;
+  },
+  hop() {
+    const out = buffer(0.24);
+    // "hoo-up": dips, swoops up, and lets go just past the top.
+    const pitch = (t) => 430 - 50 * smooth(t / 0.05) + 440 * smooth((t - 0.05) / 0.11) - 90 * smooth((t - 0.17) / 0.06);
+    const shape = (t) => smooth(t / 0.018) * lerp(0.7, 1, smooth((t - 0.04) / 0.1)) * (1 - smooth((t - 0.15) / 0.08));
+    tone(out, 0, 0.235, pitch, shape, 0.22);
+    splash(out, 0, 0.235, 101, (t) => pitch(t) * 1.5, 2, (t) => 0.16 * shape(t));
+    return out;
+  },
+  card() {
+    const out = buffer(0.12);
+    // The edge slides past the finger, then the card snaps flat.
+    splash(out, 0, 0.055, 111, (t) => glide(1700, 4200, t / 0.05), 1.3, (t) => 0.5 * smooth(t / 0.03) * (1 - smooth((t - 0.035) / 0.02)));
+    splash(out, 0.045, 0.07, 112, (t) => glide(3400, 1500, t / 0.03), 0.9, (t) => pluck(t, 0.0015, 0.009));
+    tone(out, 0.045, 0.05, (t) => glide(700, 480, t / 0.02), (t) => 0.22 * pluck(t, 0.002, 0.01));
+    return out;
+  },
+  goods() {
+    const out = buffer(0.46);
+    // Uneven times and unrelated pitches, so it reads as a tumble and not a tune.
+    const items = [[0, 910, 0.75], [0.062, 640, 0.9], [0.104, 1130, 0.6], [0.171, 760, 1], [0.209, 1010, 0.55], [0.284, 570, 0.7]];
+    items.forEach(([at, f, gain], i) => {
+      splash(out, at, 0.04, 121 + i, () => 1700, 1.1, (t) => 0.4 * gain * pluck(t, 0.0015, 0.006));
+      tone(out, at, 0.13, (t) => glide(f * 1.2, f, t / 0.02), (t) => gain * pluck(t, 0.002, 0.017), 0.1);
+    });
+    // Woven basket rustling underneath.
+    splash(out, 0, 0.45, 131, () => 2300, 0.8, (t) => 0.13 * smooth(t / 0.04) * (1 - smooth((t - 0.2) / 0.24)));
     return out;
   },
 };

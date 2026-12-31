@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { CatButton, FishButton } from '../components/Button';
@@ -10,6 +10,8 @@ import { Wobble } from '../components/Wobble';
 import type { JellyScene } from '../games/kucing/three/scene';
 import { JellyView } from '../games/kucing/ui/JellyView';
 import { GAME_NAME } from '../games/kucing/name';
+import { PEACH } from '../games/tangga/look';
+import { TANGGA_NAME } from '../games/tangga/name';
 import { comingSoon } from '../home/games';
 import { MysteryBox } from '../home/MysteryBox';
 import { play } from '../lib/feedback';
@@ -21,7 +23,7 @@ const GAP = 10;
 export default function Home() {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { saved } = useStore();
+  const { saved, tower } = useStore();
   const page = Math.min(width, 860) - 28;
   const cols = page > 560 ? 3 : 2;
   const tile = (page - GAP * (cols - 1)) / cols;
@@ -47,6 +49,18 @@ export default function Home() {
       <View style={{ width: Math.min(page, 440), marginTop: -92, gap: 8 }}>
         <CatButton big title={resume ? 'Continue' : 'Play'} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />
         {resume && <FishButton title="New game" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/kucing')} />}
+      </View>
+
+      <View style={{ width: page, marginTop: 30 }}>
+        <View style={styles.tower}>
+          <Image source={require('../../assets/tangga/hero.jpg')} accessible accessibilityLabel="A jungle palace of clay blocks and arches, with Lotong the leaf monkey on it" style={{ width: page, height: page / 1.12 }} />
+          <Wobble text={TANGGA_NAME} size={Math.min(58, page * 0.125)} c={color.paper} shade={color.pandan} style={{ position: 'absolute', top: 14, left: 0, right: 0, justifyContent: 'center' }} />
+        </View>
+        <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
+          <Txt style={styles.towerNote}>Build the jungle palace, one stair at a time.</Txt>
+          <CatButton big coat="kelabu" title={tower ? 'Climb on' : 'Play'} onPress={() => router.push(tower ? '/tangga/play' : '/tangga')} />
+          {tower && <FishButton title="New palace" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/tangga')} />}
+        </View>
       </View>
 
       <Wobble text="More games coming soon" size={27} c={color.pandan} style={{ width: page, marginTop: 26, marginBottom: 12 }} />
@@ -89,5 +103,7 @@ function Stage({ width }: { width: number }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 60 },
+  tower: { borderRadius: 36, overflow: 'hidden', backgroundColor: PEACH },
+  towerNote: { alignSelf: 'center', textAlign: 'center', backgroundColor: color.paper, borderRadius: 16, overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 5, marginBottom: -4, fontSize: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: 6 },
 });

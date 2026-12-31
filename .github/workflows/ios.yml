@@ -55,11 +55,11 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :DTSDKName' -c 'Print :MinimumOSVersion' "$APP/Info.plist"
           lipo -info "$APP/Papan"
           mkdir -p out/Payload && cp -R "$APP" out/Payload/
-          (cd out && zip -qry KucingJeli-unsigned.ipa Payload)
+          (cd out && zip -qry Papan-unsigned.ipa Payload)
           ls -lh out/*.ipa
       - uses: actions/upload-artifact@v4
         if: matrix.name == 'ipa'
-        with: { name: KucingJeli-unsigned-ipa, path: out/KucingJeli-unsigned.ipa, if-no-files-found: error }
+        with: { name: Papan-unsigned-ipa, path: out/Papan-unsigned.ipa, if-no-files-found: error }
 
       - name: Open it in a simulator
         if: matrix.name == 'simulator'
@@ -78,9 +78,9 @@ jobs:
           sleep 30; xcrun simctl io "$ID" screenshot shots/home.png
           sleep 45; xcrun simctl io "$ID" screenshot shots/home-later.png
           ps -p "$PID" > /dev/null || { echo '::error::The app quit after launch'; find ~/Library/Logs/DiagnosticReports -name 'Papan*' -exec head -c 6000 {} \;; exit 1; }
-          for r in kucing kucing/learn kucing/play; do
+          for r in kucing kucing/learn kucing/play tangga tangga/learn tangga/play; do
             xcrun simctl openurl "$ID" "papan:///$r" || true
-            sleep 30; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"
+            sleep 20; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"
           done
           ps -p "$PID" > /dev/null || { echo '::error::The app quit while changing screens'; exit 1; }
       - uses: actions/upload-artifact@v4

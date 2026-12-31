@@ -1,6 +1,10 @@
 # Papan
 
-A shelf of board games for iPhone and iPad. First game: **Kucing Jeli**, furry cats with wobbly bodies that push each other around a board.
+A shelf of board games for iPhone and iPad. Two games so far:
+
+- **Kucing Jeli**: furry cats with wobbly bodies that push each other around a board.
+- **Tangga Lotong**: 2 to 4 cats stack bricks and arches into a jungle palace that a leaf monkey likes to sit on.
+
 Six more games are listed on the home screen as coming soon.
 
 ## Run it
@@ -30,9 +34,13 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `src/games/kucing/engine.ts`, `ai.ts` | Rules and bot, pure TypeScript |
 | `src/games/kucing/three/` | Real-time 3D: soft-body physics, short plush coat shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
+| `src/games/tangga/` | Tangga Lotong, laid out the same way: `engine.ts`, `ai.ts`, `three/`, `ui/` |
+| `src/three/SceneView.tsx` | The view that runs either 3D scene |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/turntable.mjs <tmpDir>` | Renders both cats from four sides to check anatomy |
 | `scripts/bake-cats.mjs` | Rebuilds the cat meshes |
 | `scripts/render-assets.mjs <tmpDir>` | Rebuilds cat stills, icon and splash from the 3D scene |
 | `scripts/make-sounds.mjs` | Rebuilds the sound effects |
-| `scripts/sim.ts` | Bot against bot, to check balance |
+| `scripts/sim.ts`, `scripts/sim-tangga.ts` | Bot against bot, to check balance |
+| `scripts/bake-tower.mjs` | Rebuilds the bricks, sprouts and animals of Tangga Lotong |
+| `scripts/preview-tower.mjs <tmpDir> [turns] [yaw] [--art]` | Renders a palace; `--art` rebuilds its home screen picture |

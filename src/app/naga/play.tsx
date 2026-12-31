@@ -320,7 +320,7 @@ export default function Play() {
       <StatusBar style="light" />
       <Stack.Screen options={{ contentStyle: { backgroundColor: night.sky } }} />
       <View style={{ position: 'absolute', left: 0, top: 0 }}>
-        {built && <HillView width={width} height={hillH} hill={entering?.before ?? s} who={seat} coat={crew[seat].coat} marks={entering ? NONE : marks} stand={entering ? null : stand} onPick={pick} />}
+        {built && <HillView under={headB} width={width} height={hillH} hill={entering?.before ?? s} who={seat} coat={crew[seat].coat} marks={entering ? NONE : marks} stand={entering ? null : stand} onPick={pick} />}
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}><Shade width={width} height={headB + 26} /></View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: dockTop - SILL }}><Ledge width={width} height={dockH + SILL} /></View>

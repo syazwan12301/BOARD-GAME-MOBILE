@@ -22,7 +22,7 @@ export default function Layout() {
   return (
     <>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.table } }}>
+      <Stack screenOptions={{ headerShown: false, statusBarStyle: 'dark', contentStyle: { backgroundColor: color.table } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="kucing/index" />
         {/* The board owns horizontal drags, so no edge swipe here. */}
@@ -31,9 +31,9 @@ export default function Layout() {
         <Stack.Screen name="tangga/index" />
         <Stack.Screen name="tangga/play" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="tangga/learn" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="naga/index" options={{ contentStyle: { backgroundColor: night.sky } }} />
-        <Stack.Screen name="naga/play" options={{ gestureEnabled: false, animation: 'fade', contentStyle: { backgroundColor: night.sky } }} />
-        <Stack.Screen name="naga/learn" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: night.sky } }} />
+        <Stack.Screen name="naga/index" options={{ contentStyle: { backgroundColor: night.sky }, statusBarStyle: 'light' }} />
+        <Stack.Screen name="naga/play" options={{ gestureEnabled: false, animation: 'fade', contentStyle: { backgroundColor: night.sky }, statusBarStyle: 'light' }} />
+        <Stack.Screen name="naga/learn" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: night.sky }, statusBarStyle: 'light' }} />
         <Stack.Screen name="settings" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: color.paper } }} />
       </Stack>
     </>

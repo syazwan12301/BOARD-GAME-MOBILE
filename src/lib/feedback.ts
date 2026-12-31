@@ -82,6 +82,27 @@ const ANDROID_HAPTICS: Record<Cue, Haptics.AndroidHaptics> = {
   invalid: AndroidHaptics.Reject,
 };
 
+/** Touch without a sound, for games that time their own. From barely there to a blow. */
+export type Touch = 'tick' | 'soft' | 'light' | 'medium' | 'heavy' | 'success';
+
+const IOS_TOUCH: Record<Touch, () => Promise<void>> = {
+  tick: () => Haptics.selectionAsync(),
+  soft: () => Haptics.impactAsync(Impact.Soft),
+  light: () => Haptics.impactAsync(Impact.Light),
+  medium: () => Haptics.impactAsync(Impact.Medium),
+  heavy: () => Haptics.impactAsync(Impact.Heavy),
+  success: () => Haptics.notificationAsync(Notice.Success),
+};
+
+const ANDROID_TOUCH: Record<Touch, Haptics.AndroidHaptics> = {
+  tick: AndroidHaptics.Clock_Tick,
+  soft: AndroidHaptics.Clock_Tick,
+  light: AndroidHaptics.Virtual_Key,
+  medium: AndroidHaptics.Context_Click,
+  heavy: AndroidHaptics.Long_Press,
+  success: AndroidHaptics.Confirm,
+};
+
 type Voice = { player: AudioPlayer; used: boolean };
 type Pool = { voices: Voice[]; next: number };
 
@@ -136,15 +157,27 @@ function playSound(cue: SoundCue) {
   }
 }
 
-function playHaptic(cue: Cue) {
+function vibrate(ios: () => Promise<void>, android: Haptics.AndroidHaptics) {
   if (Platform.OS === 'ios') {
-    IOS_HAPTICS[cue]().catch(ignore);
+    ios().catch(ignore);
   } else if (Platform.OS === 'android') {
-    Haptics.performAndroidHapticsAsync(ANDROID_HAPTICS[cue])
+    Haptics.performAndroidHapticsAsync(android)
       // Confirm and Reject need Android 11; Long_Press exists everywhere.
       .catch(() => Haptics.performAndroidHapticsAsync(AndroidHaptics.Long_Press))
       .catch(ignore);
   }
+}
+
+function playHaptic(cue: Cue) {
+  vibrate(IOS_HAPTICS[cue], ANDROID_HAPTICS[cue]);
+}
+
+/** Fire and forget, like `play`, and under the same switch. */
+export function buzz(touch: Touch): void {
+  if (!hapticsOn) return;
+  try {
+    vibrate(IOS_TOUCH[touch], ANDROID_TOUCH[touch]);
+  } catch {}
 }
 
 /** Configure the audio session and preload every sound. Safe to call more than once. */
@@ -181,8 +214,21 @@ export function play(cue: Cue): void {
   }
 }
 
+const watchers = new Set<(on: boolean) => void>();
+
 export function setSoundOn(on: boolean): void {
   soundOn = on;
+  watchers.forEach((tell) => tell(on));
+}
+
+export const isSoundOn = () => soundOn;
+
+/** For sounds a game plays by itself, such as a background loop. Returns the way to stop listening. */
+export function onSoundSwitch(tell: (on: boolean) => void): () => void {
+  watchers.add(tell);
+  return () => {
+    watchers.delete(tell);
+  };
 }
 
 export function setHapticsOn(on: boolean): void {

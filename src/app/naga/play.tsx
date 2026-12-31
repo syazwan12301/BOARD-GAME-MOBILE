@@ -39,10 +39,11 @@ const docks = {
 };
 /** Where the line at the top of the dock starts, inside the rock's own drawing. */
 const SILL = LIP - 16;
+const NONE: Mark[] = [];
 const RESNAME = ['meat', 'gold', 'crystal', 'milk'];
 type Beat = { line: string; who: number; long?: boolean };
 /** A full-screen set piece still to be shown. */
-type Piece = { n: number } & ({ t: 'intro'; hill: Hill } | { t: 'round'; hill: Hill; round: number; points: number[] | null } | { t: 'dragon'; id: number; who: string });
+type Piece = { n: number } & ({ t: 'intro'; hill: Hill } | { t: 'round'; hill: Hill; round: number; points: number[] | null } | { t: 'dragon'; id: number; who: string; before: Hill });
 
 /** How far along a cave this player's explorer is, while a walk is still going on. */
 function walking(s: Hill, who: number): { c: number; k: number } | null {
@@ -78,15 +79,16 @@ function prompt(s: Hill, t: Task): string {
     default: return '';
   }
 }
-/** Nobody has done anything on this hill yet. */
-const untouched = (s: Hill) => !s.over && s.round === 0 && s.keepers.every((k) => k.dragons.length === 3 && k.caves.length === 3 && !k.res.some(Boolean));
+/** Nobody has done anything on this hill yet, and its opening has not been shown. `met` goes into the save, so that a game taken up again opens without it. */
+const brandNew = ({ state: s, met }: { state: Hill; met?: boolean }) => !met && !s.over && s.round === 0 && s.keepers.every((k) => k.dragons.length === 3 && k.caves.length === 3 && !k.res.some(Boolean));
 const dealt = (s: Hill, who: number) => { const k = s.keepers[who]; return k ? [...k.dragons.map((id) => faceKey({ of: 'dragon', id })), ...k.caves.map((id) => faceKey({ of: 'cave', id }))] : []; };
 const mark = (id: string, p: Extract<Pick, { k: 'room' | 'nest' }>, label: string): Mark => ({ id, at: p.k === 'nest' ? 'nest' : { c: p.c, i: p.i }, label, pick: p });
 
 export default function Play() {
   const inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), focused = useIsFocused();
   const [first] = useState(() => getStore().hill ?? { state: newHill(['person', 'bot']), level: getStore().level });
-  const { level } = first;
+  const { level } = first, [opening] = useState(() => brandNew(first));
+  useEffect(() => { const saved = getStore().hill; if (opening && saved) { const seen = { ...saved, met: true }; setStore({ hill: seen }); } }, [opening]);
   const [s, setS] = useState<Hill>(first.state);
   const people = s.keepers.flatMap((k, i) => (k.seat === 'person' ? [i] : [])), solo = people.length === 1;
   const [held, setHeld] = useState(solo ? people[0] : -1); // who has the phone
@@ -100,9 +102,12 @@ export default function Play() {
   const [beat, setBeat] = useState<Beat | null>(null);
   const [told, setTold] = useState<Beat | null>(null); // the last thing the others did
   const [past, setPast] = useState<Hill[]>([]);
-  const [fresh, setFresh] = useState<string[]>(() => (untouched(first.state) && solo ? dealt(first.state, people[0]) : [])); // cards still on their way into the hand
+  const [fresh, setFresh] = useState<string[]>(() => (opening && solo ? dealt(first.state, people[0]) : [])); // cards still on their way into the hand
   const [bursts, setBursts] = useState<Burst[]>([]);
-  const [pieces, setPieces] = useState<Piece[]>(() => (untouched(first.state) ? [{ n: 0, t: 'intro', hill: first.state }] : []));
+  const [pieces, setPieces] = useState<Piece[]>(() => (opening ? [{ n: 0, t: 'intro', hill: first.state }] : []));
+  // The opening gets the first frames to itself; the hill is built behind it once it runs.
+  const [built, setBuilt] = useState(!opening);
+  useEffect(() => { if (built) return; const t = setTimeout(() => setBuilt(true), 240); return () => clearTimeout(t); }, [built]);
   const whereRef = useRef<Where | null>(null), piece = pieces.at(0);
 
   const task = asked(s), who = task?.who ?? s.turn, asking = task && s.keepers[who].seat === 'person' ? task : null;
@@ -138,11 +143,11 @@ export default function Play() {
     if (list.length) playMoments(list.filter((m) => m.t !== 'over'));
     const had = dealt(from, hand), own = solo || held === hand;
     setFresh(own ? dealt(to, hand).filter((k) => !had.includes(k)) : []);
-    // Only what belongs to the purse on the screen flies, and only if that purse is still there afterwards.
-    if (!visiting && seat === (solo || !t ? hand : t.who)) { const b = burstOf(n, list, seat, well, spot, middle, played); if (b.pieces.length || b.played) setBursts((o) => [...o.slice(-3), b]); }
     const big = list.findLast((m) => m.t === 'lure' && dragons[m.id].size === 'large'), round = list.find((m) => m.t === 'round'), goal = list.find((m) => m.t === 'goal');
+    // Only what belongs to the purse on the screen flies, and only if that purse is still there afterwards.
+    if (!visiting && seat === (solo || !t ? hand : t.who)) { const b = burstOf(n, list, seat, well, spot, middle, big ? null : played); if (b.pieces.length || b.played) setBursts((o) => [...o.slice(-3), b]); }
     const more: Piece[] = [];
-    if (big?.t === 'lure') more.push({ n, t: 'dragon', id: big.id, who: name(big.who) });
+    if (big?.t === 'lure') more.push({ n, t: 'dragon', id: big.id, who: name(big.who), before: from });
     if (round?.t === 'round') more.push({ n: n + 0.5, t: 'round', hill: to, round: round.round, points: goal?.t === 'goal' ? goal.points : null });
     if (more.length) setPieces((o) => [...o, ...more]);
     return list.length;
@@ -295,12 +300,15 @@ export default function Play() {
     setFresh(solo ? dealt(n, people[0]) : []); setPieces([{ n: serial(), t: 'intro', hill: n }]);
   };
 
+  // While a dragon makes its entrance the hill stays as it was, and what it earned waits. Then it lands.
+  const entering = piece?.t === 'dragon' ? piece : null, opened = piece?.t !== 'intro';
+
   return (
     <View style={styles.page}>
       <StatusBar style="light" />
       <Stack.Screen options={{ contentStyle: { backgroundColor: night.sky } }} />
       <View style={{ position: 'absolute', left: 0, top: 0 }}>
-        <HillView width={width} height={hillH} hill={s} who={seat} coat={crew[seat].coat} marks={marks} stand={stand} onPick={pick} />
+        {built && <HillView width={width} height={hillH} hill={entering?.before ?? s} who={seat} coat={crew[seat].coat} marks={entering ? NONE : marks} stand={entering ? null : stand} onPick={pick} />}
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}><Shade width={width} height={headB + 26} /></View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: dockTop - SILL }}><Ledge width={width} height={dockH + SILL} /></View>
@@ -321,7 +329,8 @@ export default function Play() {
             </View>
             <View style={{ marginTop: size.gap }}><Purse key={seat} keeper={keeper} height={size.purse} open={openRes} picked={give ?? []} onRes={free ? onRes : undefined} /></View>
             <View style={{ height: RISE + cardH + SAG, marginHorizontal: -left }}>
-              {row.length ? (
+              {/* The first cards are dealt once the opening is over. */}
+              {!opened ? null : row.length ? (
                 <Hand key={task?.t === 'fx' && task.fx.t === 'card' && mine ? 'draw' : 'hand'} row={row} width={width} cardW={cardW} chosen={chosen ? faceKey(chosen) : null} fresh={fresh} dim={(f) => free && !usable(f)} left={(of) => s.decks[of].length} onCard={onCard} whereRef={whereRef} />
               ) : (
                 <View style={[styles.none, { marginHorizontal: left }]}><Hollow r={14} /><Txt c={night.parch} style={{ textAlign: 'center' }}>{visiting || passing || !solo ? 'These cards are a secret.' : 'No cards in hand.'}</Txt></View>
@@ -335,10 +344,10 @@ export default function Play() {
         )}
       </View>
       {s.over && !beat && <Animated.View key="over" entering={fadeIn} style={{ position: 'absolute', alignSelf: 'center', bottom: inset.bottom + 8 }}><Result s={s} width={Math.min(width - 12, 620)} height={Math.min(room - HEAD - 60, size === docks.small ? 392 : size === docks.tablet ? 560 : 474)} name={name} seat={seat} onSeat={setLook} onHome={() => router.dismissTo('/')} onAgain={again} /></Animated.View>}
-      <Flights bursts={bursts} />
+      <Flights bursts={entering ? bursts.filter((b) => b.n < entering.n) : bursts} />
       {(board || (square && !aside)) && <Board hill={s} tab={board ?? 'guild'} open={open} rows={square} say={square ? prompt(s, task!) : undefined} onTab={(t) => setBoard(t)} onOpen={setOpen} onRow={(r) => pick({ k: 'square', row: r })} onClose={() => { setBoard(null); setAside(true); }} />}
       {piece && (
-        <Stage key={piece.n} most={piece.t === 'dragon' ? 4000 : 20000} onDone={(seen) => shown(piece, seen)}>
+        <Stage key={piece.n} most={piece.t === 'dragon' ? 4000 : 9000} onDone={(seen) => shown(piece, seen)}>
           {piece.t === 'intro' ? <Intro hill={piece.hill} name={name} onDone={() => shown(piece, true)} />
             : piece.t === 'round' ? <RoundTurn hill={piece.hill} round={piece.round} points={piece.points} name={name} onDone={() => shown(piece, true)} />
             : <DragonArrives id={piece.id} who={piece.who} onDone={() => shown(piece, true)} />}

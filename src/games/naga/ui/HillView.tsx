@@ -38,7 +38,7 @@ export function HillView({ width, height, hill, who, coat, marks, stand, onPick,
   useEffect(() => { settled.current = onSettled; });
   const spots = useMemo(() => marks.map((m) => ({ id: m.id, wide: m.at !== 'nest' && !('mouth' in m.at), at: whereIs(m) })), [marks]);
   const laid = useDerivedValue(() => layOut(cam.value, spots, width), [spots, width]);
-  const onReady = useCallback((s: HillScene) => { s.onLand = (k) => play(k === 'dragon' ? 'dropBig' : k === 'egg' ? 'drop' : 'block'); s.reduceMotion = still; setScene(s); }, [still]);
+  const onReady = useCallback((s: HillScene) => { s.onLand = (k) => play(k === 'dragon' ? 'dropBig' : k === 'egg' ? 'drop' : 'block'); s.calm = still; setScene(s); }, [still]);
   const onFrame = useCallback((s: HillScene) => {
     const m = s.matrix(), old = cam.get();
     if (old.length !== 16 || m.some((v, i) => Math.abs(v - old[i]) > 1e-4)) cam.set(m);

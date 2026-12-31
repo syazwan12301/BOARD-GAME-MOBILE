@@ -1,4 +1,7 @@
-// Pictures for Gua Naga, drawn with its own 3D scene. Usage: node scripts/render-naga.mjs <tmpDir> signs|sheet|board|cards|hero [args]
+// Pictures for Gua Naga, drawn with its own 3D scene. Usage: node scripts/render-naga.mjs <tmpDir> signs|sheet|board|days|moment|cards|hero [args]
+//   board  [width height steps yaw tilt zoom round] one hill          -> hill.png
+//   days   [width height steps yaw tilt zoom] the same hill in all four rounds -> days.png
+//   moment dig|lure|big|egg|cache|walk|round|undo|calm [width height frames seconds] what a change looks like, frame by frame -> moment-<kind>.png
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,22 +25,42 @@ if (what === 'signs') {
   });
   writeFileSync('src/games/naga/three/signs.json', JSON.stringify(px));
 } else {
-  await p.addScriptTag({ content: bundle(`export * from '${root}/src/games/naga/three/scene'; export * from '${root}/src/games/naga/engine'; export * from '${root}/src/games/naga/ai'; export * from '${root}/src/games/naga/cards';`, 'naga') });
+  await p.addScriptTag({ content: bundle(`export * from '${root}/src/games/naga/three/scene'; export * from '${root}/src/games/naga/engine'; export * from '${root}/src/games/naga/ai'; export * from '${root}/src/games/naga/cards'; export * from '${root}/src/games/naga/fx/moments';`, 'naga') });
   await p.evaluate(() => { window.stage = (w, h, o) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const gl = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true, premultipliedAlpha: false }); return { c, gl, s: new T.HillScene(gl, o) }; }; });
   if (what === 'sheet') {
     const url = await p.evaluate(() => { const { c, s } = stage(560, 560, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = 280 * 6; o.height = 560; const x = o.getContext('2d'); x.fillStyle = '#F3EADB'; x.fillRect(0, 0, o.width, o.height); for (let k = 0; k < 12; k++) { const d = T.dragons.filter((q) => q.kind === k)[k % 5]; s.portrait(d.id); x.drawImage(c, (k % 6) * 280, Math.floor(k / 6) * 280, 280, 280); } return o.toDataURL(); });
     writeFileSync(`${out}/sheet.png`, png(url));
   }
-  if (what === 'board' || what === 'hero') {
-    const [w = 375, h = 380, steps = 260, yaw = 0, tilt = 0, zoom = 1] = rest.map(Number), hero = what === 'hero';
-    const url = await p.evaluate(({ w, h, steps, yaw, tilt, zoom, hero }) => {
-      const { c, gl, s } = stage(w * 2, h * 2, { bg: '#F3EADB', bare: false }), r = T.mulberry(hero ? 12 : 4); let g = T.newHill(['bot', 'bot'], hero ? 31 : 8), last = g;
+  if (what === 'board' || what === 'hero' || what === 'days') {
+    const [w = 390, h = 560, steps = 260, yaw = 0, tilt = 0, zoom = 1, round = -1] = rest.map(Number), hero = what === 'hero';
+    const url = await p.evaluate(({ w, h, steps, yaw, tilt, zoom, round, hero, all }) => {
+      const { c, gl, s } = stage(w * 2, h * 2, { bg: '#171226' }), r = T.mulberry(hero ? 12 : 4); let g = T.newHill(['bot', 'bot'], hero ? 31 : 8), last = g;
       for (let i = 0; i < steps && !g.over; i++) { last = g; g = T.choose(g, T.decide(g, 'normal', r)); }
       if (g.over) g = last;
-      s.view.yaw = yaw; s.view.tilt = tilt; s.view.zoom = zoom; s.sync(g, 0, '#FFB04A', { still: true }); if (!hero) s.light([T.spaceAt(1, 3)]); s.step(0.05); s.render(); if (gl.getError()) console.log('GL error');
-      const o = document.createElement('canvas'); o.width = w * 2; o.height = h * 2; o.getContext('2d').drawImage(c, 0, 0); return o.toDataURL(hero ? 'image/jpeg' : 'image/png', 0.9);
-    }, { w, h, steps, yaw, tilt, zoom, hero });
-    writeFileSync(hero ? 'assets/naga/hero.jpg' : `${out}/hill.png`, png(url));
+      const o = document.createElement('canvas'), rounds = all ? [0, 1, 2, 3] : [round < 0 ? g.round : round]; o.width = w * 2 * rounds.length; o.height = h * 2;
+      s.view.yaw = yaw; s.view.tilt = tilt; s.view.zoom = zoom; if (!hero) s.light([T.spaceAt(1, 3)]);
+      rounds.forEach((n, i) => { s.sync({ ...g, round: n }, 0, '#FFB04A', { still: true }); s.owner = -1; for (let q = 0; q < 60; q++) s.step(0.05); s.render(); if (gl.getError()) console.log('GL error'); o.getContext('2d').drawImage(c, i * w * 2, 0); });
+      console.log(`round ${g.round + 1}, ${s.spent.calls} draw calls, ${Math.round(s.spent.triangles / 1000)}k triangles, bloom ${s.bloom?.ok}`);
+      return o.toDataURL(hero ? 'image/jpeg' : 'image/png', 0.9);
+    }, { w, h, steps, yaw, tilt, zoom, round, hero, all: what === 'days' });
+    writeFileSync(hero ? 'assets/naga/hero.jpg' : `${out}/${what === 'days' ? 'days' : 'hill'}.png`, png(url));
+  }
+  if (what === 'moment') {
+    const [kind = 'lure', ...nums] = rest, [w = 390, h = 400, frames = 12, long = 1.6] = nums.map(Number);
+    const url = await p.evaluate(({ w, h, kind, frames, long }) => {
+      const { c, gl, s } = stage(w, h, { bg: '#171226' }), big = (m) => T.kinds[T.dragons[m.id].kind].size === 'large';
+      const fits = { dig: (m) => m.t === 'dig', lure: (m) => m.t === 'lure', big: (m) => m.t === 'lure' && big(m), egg: (m) => m.t === 'egg' && m.at !== 'nest' && m.n > 0, cache: (m) => m.t === 'cache', walk: (m) => m.t === 'walk', round: (m) => m.t === 'round', undo: (m) => m.t === 'lure', calm: (m) => m.t === 'lure' }[kind];
+      // A whole turn at once, as the others play it, found in some game or other.
+      let a, b, best = 0;
+      for (let seed = 1; seed < 6; seed++) { const r = T.mulberry(seed); let g = T.newHill(['bot', 'bot'], seed * 7); while (!g.over && T.asked(g)) { const from = g, who = g.turn; do { g = T.choose(g, T.decide(g, 'normal', r), true); } while (!g.over && T.asked(g) && T.asked(g).t !== 'turn'); const ms = T.moments(from, g).filter((m) => m.who === undefined || m.who === who); if (ms.some(fits) && ms.length > best && (kind === 'round' || g.round === from.round)) { best = ms.length; a = from; b = g; window.who = who; } } }
+      const who = window.who, ms = T.moments(a, b).filter((m) => m.who === undefined || m.who === who); console.log(kind, 'round', a.round + 1, JSON.stringify(ms.map((m) => m.t)));
+      s.calm = kind === 'calm'; if (kind === 'undo') [a, b] = [b, a]; s.sync(a, who, '#FFB04A', { still: true }); s.step(0.05); s.render();
+      if (kind === 'walk') s.stand({ c: ms.find((m) => m.t === 'walk').c, k: 2 }); s.sync(b, who, '#FFB04A', kind === 'undo' ? { still: true } : { moments: ms });
+      const cols = Math.min(6, frames), o = document.createElement('canvas'); o.width = w * cols; o.height = h * Math.ceil(frames / cols); const x = o.getContext('2d'); let end = 0;
+      for (let f = 0, t = 0; f < frames; f++) { const until = (f / (frames - 1)) * long; while (t < until - 1e-6) { s.step(1 / 60); t += 1 / 60; if (!end && s.settled()) end = t; } s.dirty = true; s.render(); x.drawImage(c, (f % cols) * w, Math.floor(f / cols) * h); x.fillStyle = '#fff'; x.font = '14px sans-serif'; x.fillText(t.toFixed(2), (f % cols) * w + 6, Math.floor(f / cols) * h + 16); }
+      if (gl.getError()) console.log('GL error'); console.log('settled after', end.toFixed(2)); return o.toDataURL();
+    }, { w, h, kind, frames, long });
+    writeFileSync(`${out}/moment-${kind}.png`, png(url));
   }
   if (what === 'cards') {
     // Every dragon on clear paper, and the painted cave behind it in each cave's colour.
@@ -45,7 +68,13 @@ if (what === 'signs') {
     const urls = await p.evaluate(() => { const { c, s } = stage(768, 768, { bg: '#F3EADB' }), o = document.createElement('canvas'); o.width = o.height = 256; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; return T.dragons.map((d) => { s.portrait(d.id); x.clearRect(0, 0, 256, 256); x.drawImage(c, 0, 0, 256, 256); return o.toDataURL('image/webp', 0.86); }); });
     urls.forEach((u, i) => writeFileSync(`${dir}/${i}.webp`, png(u)));
     writeFileSync('src/games/naga/ui/art.ts', `/** Written by scripts/render-naga.mjs: one picture for every dragon card, in order. */\nexport const art: number[] = [\n${urls.map((_, i) => `  require('../../../../assets/naga/dragons/${i}.webp'),`).join('\n')}\n];\n`);
-    const { shader } = { shader: readFileSync('src/games/naga/three/shaders.ts', 'utf8').match(/float hash[\s\S]*?float cloud[^\n]*/)[0] };
+    const shader = `float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float noise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float cloud(vec3 p) { return noise(p) * 0.6 + noise(p * 2.7 + 7.0) * 0.4; }`;
     const backs = await p.evaluate((lib) => {
       const c = document.createElement('canvas'); c.width = 480; c.height = 480; const gl = c.getContext('webgl2', { preserveDrawingBuffer: true }), P = gl.createProgram();
       for (const [t, src] of [[gl.VERTEX_SHADER, '#version 300 es\nin vec2 a; out vec2 v; void main(){ v = a * 0.5 + 0.5; gl_Position = vec4(a, 0, 1); }'], [gl.FRAGMENT_SHADER, `#version 300 es

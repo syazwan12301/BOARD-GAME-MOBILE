@@ -9,9 +9,9 @@ import { Txt } from '../../components/Txt';
 import { decide } from '../../games/naga/ai';
 import { dragons, goals, paths } from '../../games/naga/cards';
 import { priceText, text, upper } from '../../games/naga/describe';
-import { asked, choose, dug, eggsOf, exchange, filled, forFood, legal, newHill, RES, swaps, tally } from '../../games/naga/engine';
-import { moments } from '../../games/naga/fx/moments';
-import { ambience, playMoments } from '../../games/naga/fx/sound';
+import { asked, choose, dug, eggsOf, exchange, filled, forFood, legal, newHill, RES, swaps, tally, winners } from '../../games/naga/engine';
+import { moments, type Moment } from '../../games/naga/fx/moments';
+import { ambience, loadSounds, playCue, playMoments, releaseSounds } from '../../games/naga/fx/sound';
 import { crew } from '../../games/naga/look';
 import type { Hill, Pick, Res, Task } from '../../games/naga/types';
 import { Board, type Open, type Tab } from '../../games/naga/ui/Board';
@@ -40,6 +40,10 @@ const docks = {
 /** Where the line at the top of the dock starts, inside the rock's own drawing. */
 const SILL = LIP - 16;
 const NONE: Mark[] = [];
+/** Nothing on its way to the purse. */
+const LANDED = [0, 0, 0, 0, 0, 0];
+/** How long a large dragon's entrance takes, in ms. */
+const ENTRANCE = 1380;
 const RESNAME = ['meat', 'gold', 'crystal', 'milk'];
 type Beat = { line: string; who: number; long?: boolean };
 /** A full-screen set piece still to be shown. */
@@ -108,6 +112,7 @@ export default function Play() {
   // The opening gets the first frames to itself; the hill is built behind it once it runs.
   const [built, setBuilt] = useState(!opening);
   useEffect(() => { if (built) return; const t = setTimeout(() => setBuilt(true), 240); return () => clearTimeout(t); }, [built]);
+  const [land, setLand] = useState(LANDED), late = useRef<Moment[]>([]);
   const whereRef = useRef<Where | null>(null), piece = pieces.at(0);
 
   const task = asked(s), who = task?.who ?? s.turn, asking = task && s.keepers[who].seat === 'person' ? task : null;
@@ -127,7 +132,7 @@ export default function Play() {
   const free = mine && !visiting; // the hill and the hand answer to taps
   const turn = free && task?.t === 'turn';
 
-  const cheer = () => playMoments([{ t: 'over' }]);
+  const seats = s.keepers.map((k) => k.seat), cheer = (h: Hill) => playMoments([{ t: 'over' }], { seats, won: !solo || winners(h).some((i) => h.keepers[i].seat === 'person') });
   const news = (from: Hill, to: Hill): Beat | null => {
     if (to.goals && (to.round > from.round || (to.over && !from.over))) {
       const r = from.round, points = to.keepers.map((k, i) => (k.goals[r] ? `${name(i)} +${k.goals[r]}` : '')).filter(Boolean).join(', ');
@@ -140,12 +145,15 @@ export default function Play() {
   const show = (from: Hill, to: Hill, played: Played | null = null) => {
     const list = moments(from, to), t = asked(to), n = serial();
     // The end has its own moment, once the last line has been read.
-    if (list.length) playMoments(list.filter((m) => m.t !== 'over'));
+    const heard = list.filter((m) => m.t !== 'over');
     const had = dealt(from, hand), own = solo || held === hand;
     setFresh(own ? dealt(to, hand).filter((k) => !had.includes(k)) : []);
     const big = list.findLast((m) => m.t === 'lure' && dragons[m.id].size === 'large'), round = list.find((m) => m.t === 'round'), goal = list.find((m) => m.t === 'goal');
+    // A large dragon is heard when it lands, after its entrance.
+    if (big) { late.current = heard; playCue('play'); } else playMoments(heard, { seats });
     // Only what belongs to the purse on the screen flies, and only if that purse is still there afterwards.
-    if (!visiting && seat === (solo || !t ? hand : t.who)) { const b = burstOf(n, list, seat, well, spot, middle, big ? null : played); if (b.pieces.length || b.played) setBursts((o) => [...o.slice(-3), b]); }
+    setLand(LANDED);
+    if (!visiting && seat === (solo || !t ? hand : t.who)) { const b = burstOf(n, list, seat, well, spot, middle, big ? null : played); setLand(big ? b.land.map((v) => v && v + ENTRANCE) : b.land); if (b.pieces.length || b.played) setBursts((o) => [...o.slice(-3), b]); }
     const more: Piece[] = [];
     if (big?.t === 'lure') more.push({ n, t: 'dragon', id: big.id, who: name(big.who), before: from });
     if (round?.t === 'round') more.push({ n: n + 0.5, t: 'round', hill: to, round: round.round, points: goal?.t === 'goal' ? goal.points : null });
@@ -157,7 +165,7 @@ export default function Play() {
     setS(n); setSel(null); setGive(null); setLeaving(false); setOpen(null); setBoard(null); setAside(false);
     if (line) { setBeat(line); if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(line.line); }
     setStore({ hill: n.over ? null : { state: n, level } });
-    if (n.over && !line) cheer();
+    if (n.over && !line) cheer(n);
   };
   const pick = (p: Pick) => {
     const n = choose(s, p);
@@ -165,20 +173,20 @@ export default function Play() {
     const key = p.k === 'card' || p.k === 'dig' || p.k === 'lure' ? faceKey({ of: p.k === 'card' ? p.of : p.k === 'dig' ? 'cave' : 'dragon', id: p.id, show: p.k !== 'card' && p.show ? true : undefined }) : '', at = key ? whereRef.current?.(key) : null;
     // A card drawn from the display comes back into the hand; any other leaves it, for the hill or for the heap.
     const gone = at && !(p.k === 'card' && (p.from === 'show' || task?.t === 'keep')) ? { of: p.k === 'dig' || (p.k === 'card' && p.of === 'cave') ? 'cave' as const : 'dragon' as const, id: (p as { id: number }).id, x: at.x, y: handY, w: cardW, to: p.k === 'dig' || p.k === 'lure' ? spot({ c: p.c, i: p.i ?? (p.k === 'dig' ? dug(s.keepers[who], p.c) : filled(s.keepers[who], p.c)) }) : [at.x, handY - cardH] as const } : null;
-    if (!show(s, n, gone)) play('tap');
+    if (!show(s, n, gone) && p.k === 'res') playCue('key');
     const next = asked(n), same = next?.who === who && n.turn === s.turn && n.round === s.round && (next?.t !== 'turn' || task?.t !== 'turn');
     // Anything may be taken back until a hidden card has been seen.
     commit(n, news(s, n), same && n.decks.dragon.length === s.decks.dragon.length && n.decks.cave.length === s.decks.cave.length && !(p.k === 'pass'));
     if (p.k !== 'skip') setTold(null);
   };
-  const undo = () => { const b = past.at(-1); if (!b) return; play('tap'); setPast(past.slice(0, -1)); setFresh([]); setS(b); setSel(null); setGive(null); setStore({ hill: { state: b, level } }); };
+  const undo = () => { const b = past.at(-1); if (!b) return; setLand(LANDED); setPast(past.slice(0, -1)); setFresh([]); setS(b); setSel(null); setGive(null); setStore({ hill: { state: b, level } }); };
 
   // Beats: one line about what happened, then on.
   const hurry = useRef<(() => void) | null>(null), act = useRef({ commit, news, cheer, show });
   useEffect(() => { act.current = { commit, news, cheer, show }; });
   useEffect(() => {
     if (!beat || !focused || piece) return;
-    const end = () => { setBeat(null); setTold(beat); if (s.over) act.current.cheer(); };
+    const end = () => { setBeat(null); setTold(beat); if (s.over) act.current.cheer(s); };
     const t = setTimeout(end, beat.long ? 3600 : 650 + beat.line.length * 12);
     hurry.current = () => { clearTimeout(t); end(); };
     return () => { clearTimeout(t); hurry.current = null; };
@@ -205,8 +213,12 @@ export default function Play() {
 
   useEffect(() => { if (!focused) return; ambience(s.over ? null : s.round); }, [focused, s.round, s.over]);
   useEffect(() => { if (focused) return () => ambience(null); }, [focused]);
+  useEffect(() => { loadSounds(); return releaseSounds; }, []);
+  const beginning = piece?.t === 'intro' ? piece.n : -1;
+  useEffect(() => { if (beginning >= 0) playCue('round1'); }, [beginning]);
   const shown = (p: Piece, seen: boolean) => {
     setPieces((o) => o.filter((q) => q.n !== p.n));
+    if (p.t === 'dragon') { playMoments(late.current, { seats }); late.current = []; }
     // The round has just been told in full, so the cats need not say it again.
     if (seen && p.t === 'round' && beat) { setBeat(null); setTold(beat); }
   };
@@ -244,13 +256,13 @@ export default function Play() {
   const openRes: Res[] = !free ? [] : canSwap ? RES.filter((r) => (!give || give.length < 2 ? stock[r] - (give ?? []).filter((g) => g === r).length > 0 && stock.reduce((a, b) => a + b, 0) >= 2 : !give.includes(r))) : RES.filter((r) => picks.some((p) => p.k === 'res' && p.r === r));
   const onRes = (r: Res) => {
     if (!canSwap) return pick({ k: 'res', r });
-    if (!give || give.length < 2) return setGive([...(give ?? []), r]);
+    if (!give || give.length < 2) { playCue('key'); return setGive([...(give ?? []), r]); }
     const n = exchange(s, who, give[0], give[1], r); show(s, n); setPast([...past, s]); setS(n); setGive(null); setStore({ hill: { state: n, level } });
   };
   const onCard = (f: Face) => {
     if (f.top) return pick({ k: 'deck', of: f.of });
     if (free && task && task.t !== 'turn') { const p = picks.find((o) => o.k === 'card' && o.id === f.id && o.of === f.of); if (p && (task.t === 'fx' ? sel?.id === f.id && sel.of === f.of : sel?.id === f.id)) return pick(p); }
-    play('card'); setGive(null); setLeaving(false); setSel(sel?.id === f.id && sel.of === f.of ? null : f);
+    playCue('draw'); setGive(null); setLeaving(false); setSel(sel?.id === f.id && sel.of === f.of ? null : f);
   };
   const take = free && sel ? picks.find((o) => o.k === 'card' && o.id === sel.id && o.of === sel.of) : undefined;
 
@@ -327,7 +339,7 @@ export default function Play() {
                 <Txt accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} numberOfLines={7} c={night.parch} style={{ fontSize: fs, lineHeight: lh }}>{say}</Txt>
               </Plank>
             </View>
-            <View style={{ marginTop: size.gap }}><Purse key={seat} keeper={keeper} height={size.purse} open={openRes} picked={give ?? []} onRes={free ? onRes : undefined} /></View>
+            <View style={{ marginTop: size.gap }}><Purse key={seat} keeper={keeper} height={size.purse} open={openRes} picked={give ?? []} land={land} onRes={free ? onRes : undefined} /></View>
             <View style={{ height: RISE + cardH + SAG, marginHorizontal: -left }}>
               {/* The first cards are dealt once the opening is over. */}
               {!opened ? null : row.length ? (

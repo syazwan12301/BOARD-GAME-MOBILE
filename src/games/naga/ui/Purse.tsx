@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Txt } from '../../../components/Txt';
-import { play } from '../../../lib/feedback';
 import { font } from '../../../theme';
 import { eggsOf } from '../engine';
 import type { IconName } from '../icons';
@@ -15,15 +14,15 @@ export const RESICON: IconName[] = ['meat', 'gold', 'crystal', 'milk'];
 const EDGE = 5, GAP = 4;
 /** Middle of a well, counted from the left edge of the tray: coins, eggs, then the four resources. */
 export const wellAt = (width: number, i: number) => { const w = (width - EDGE * 2 - GAP * 5) / 6; return EDGE + i * (w + GAP) + w / 2; };
-/** How long what flies in is under way; the counter waits for it. */
-export const FLY = 560;
+/** How long what flies in is under way. */
+export const FLY = 420;
 
-/** A number that turns over when it changes: up for more, down for less. Waits for what is still flying in. */
-export function Roll({ n, size, c = night.parch, wait = true }: { n: number; size: number; c?: string; wait?: boolean }) {
+/** A number that turns over when it changes: up for more, down for less. `wait` is when what flies in will be there, in ms. */
+export function Roll({ n, size, c = night.parch, wait = 0 }: { n: number; size: number; c?: string; wait?: number }) {
   const still = useReducedMotion(), [pair, setPair] = useState({ now: n, was: n }), t = useSharedValue(1);
   if (pair.now !== n) setPair({ now: n, was: pair.now });
   const { now, was } = pair, up = now > was, h = Math.round(size * 1.3);
-  useEffect(() => { if (now === was) return; t.value = 0; t.value = withDelay(up && wait && !still ? FLY - 120 : 0, withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) })); }, [t, now, was, up, wait, still]);
+  useEffect(() => { if (now === was) return; t.value = 0; t.value = withDelay(up && !still ? wait : 0, withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) })); }, [t, now, was, up, wait, still]);
   const come = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: still ? 0 : (1 - t.value) * (up ? h : -h) * 0.8 }] }));
   const go = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ translateY: still ? 0 : t.value * (up ? -h : h) * 0.8 }] }));
   const text = { fontFamily: font.display, fontSize: size, lineHeight: h, color: c, textAlign: 'center' as const };
@@ -37,20 +36,20 @@ export function Roll({ n, size, c = night.parch, wait = true }: { n: number; siz
 
 const names = ['meat', 'gold', 'crystal', 'milk'];
 /** Coins, eggs and the four resources, in wells cut into one tray. The ones that can be tapped now have a gilt edge. */
-export function Purse({ keeper: k, height, open, picked, onRes }: { keeper: Keeper; height: number; open: Res[]; picked: Res[]; onRes?: (r: Res) => void }) {
+export function Purse({ keeper: k, height, open, picked, land, onRes }: { keeper: Keeper; height: number; land: number[]; open: Res[]; picked: Res[]; onRes?: (r: Res) => void }) {
   const icon = Math.min(26, height * 0.5), num = Math.min(20, height * 0.4);
   return (
     <Plank r={15} plain style={{ height }} inside={[styles.row, { height }]}>
-      {([['coin', k.coins, 'coins'], ['egg', eggsOf(k), 'eggs']] as const).map(([name, n, word]) => (
-        <View key={name} accessible accessibilityLabel={`${n} ${word}`} style={styles.well}><Icon name={name} size={icon} /><Roll n={n} size={num} c={night.giltLight} /></View>
+      {([['coin', k.coins, 'coins'], ['egg', eggsOf(k), 'eggs']] as const).map(([name, n, word], i) => (
+        <View key={name} accessible accessibilityLabel={`${n} ${word}`} style={styles.well}><Icon name={name} size={icon} /><Roll n={n} size={num} c={night.giltLight} wait={land[i]} /></View>
       ))}
       {names.map((word, i) => {
         const r = i as Res, on = open.includes(r) && !!onRes, many = picked.filter((p) => p === r).length;
         return (
-          <Pressable key={word} accessibilityRole="button" disabled={!on} onPress={() => { play('tap'); onRes?.(r); }} accessibilityLabel={`${k.res[r]} ${word}`} accessibilityState={{ selected: many > 0, disabled: !on }} hitSlop={{ top: 4, bottom: 4 }}
+          <Pressable key={word} accessibilityRole="button" disabled={!on} onPress={() => onRes?.(r)} accessibilityLabel={`${k.res[r]} ${word}`} accessibilityState={{ selected: many > 0, disabled: !on }} hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [styles.well, { height: height - 10 }, pressed && { transform: [{ translateY: 2 }] }]}>
             <Hollow r={10} lit={on} style={many > 0 && { backgroundColor: '#8C5A22' }} />
-            <Icon name={RESICON[i]} size={icon} /><Roll n={k.res[r] - many} size={num} wait={!many} />
+            <Icon name={RESICON[i]} size={icon} /><Roll n={k.res[r] - many} size={num} wait={many ? 0 : land[2 + i]} />
           </Pressable>
         );
       })}

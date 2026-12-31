@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Path } from 'react-native-svg';
 import { Txt } from '../../../components/Txt';
-import { play } from '../../../lib/feedback';
 import { font } from '../../../theme';
 import { goals } from '../cards';
 import { ROUNDS } from '../engine';
+import { playCue } from '../fx/sound';
 import type { Hill } from '../types';
 import { Glow, Medal, Plank } from './frames';
 import { Icon } from './Icon';
@@ -30,10 +30,10 @@ export function Header({ hill: s, width, points, seat, who, hand, name, onSeat, 
         {s.keepers.map((k, i) => {
           const on = i === seat && !s.over;
           return (
-            <Pressable key={i} accessibilityRole="button" onPress={() => { play('tap'); onSeat(i === hand || i === seat ? null : i); }} accessibilityLabel={`${name(i)}: ${points[i]} points, ${k.coins} coins${k.passed ? ', passed' : i === s.turn && !s.over ? ', playing now' : ''}`} accessibilityHint="Shows this hill" style={({ pressed }) => [{ width: step, height: HEAD, alignItems: 'center', paddingTop: 2 }, pressed && { transform: [{ translateY: 2 }] }]}>
-              <Medal i={i} size={ring} dull={k.passed} mood={k.passed ? 'sleep' : i === who ? 'awake' : 'look'} />
-              <View style={[styles.score, on && styles.on]}><Roll n={points[i]} size={14} c={on ? '#33180B' : night.parch} wait={false} /></View>
-              {k.passed && <View style={[styles.moon, { right: step / 2 - ring / 2 - 3 }]}><Svg width={18} height={18} viewBox="0 0 18 18"><Circle cx={9} cy={9} r={8.500} fill={night.ink} /><Path d="M10.500 3.500a5.800 5.800 0 1 0 4 8 5 5 0 0 1-4-8Z" fill={night.giltLight} /></Svg></View>}
+            <Pressable key={i} accessibilityRole="button" onPress={() => { playCue('key'); onSeat(i === hand || i === seat ? null : i); }} accessibilityLabel={`${name(i)}: ${points[i]} points, ${k.coins} coins${k.passed ? ', passed' : i === s.turn && !s.over ? ', playing now' : ''}`} accessibilityHint="Shows this hill" style={({ pressed }) => [{ width: step, height: HEAD, alignItems: 'center', paddingTop: 2 }, pressed && { transform: [{ translateY: 2 }] }]}>
+              <Medal i={i} size={ring} dull={k.passed && !s.over} mood={k.passed && !s.over ? 'sleep' : i === who ? 'awake' : 'look'} />
+              <View style={[styles.score, on && styles.on]}><Roll n={points[i]} size={14} c={on ? '#33180B' : night.parch} /></View>
+              {k.passed && !s.over && <View style={[styles.moon, { right: step / 2 - ring / 2 - 3 }]}><Svg width={18} height={18} viewBox="0 0 18 18"><Circle cx={9} cy={9} r={8.500} fill={night.ink} /><Path d="M10.500 3.500a5.800 5.800 0 1 0 4 8 5 5 0 0 1-4-8Z" fill={night.giltLight} /></Svg></View>}
             </Pressable>
           );
         })}
@@ -59,7 +59,7 @@ const skies = ['#F0A0A8', '#FFD25E', '#F08A3C', '#AFC2FF'];
 /** Which round it is, and what it counts. Hangs from the header. */
 export const Banner = memo(function Banner({ hill: s, most, onPress }: { hill: Hill; most: number; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={() => { play('tap'); onPress(); }} accessibilityLabel={`Round ${s.round + 1} of ${ROUNDS}. Goal: ${goals[s.goals[s.round]].name}`} accessibilityHint="Shows all goals" hitSlop={{ top: 4, bottom: 8, left: 6, right: 6 }} style={({ pressed }) => [{ maxWidth: most }, pressed && { transform: [{ translateY: 2 }] }]}>
+    <Pressable accessibilityRole="button" onPress={() => { playCue('key'); onPress(); }} accessibilityLabel={`Round ${s.round + 1} of ${ROUNDS}. Goal: ${goals[s.goals[s.round]].name}`} accessibilityHint="Shows all goals" hitSlop={{ top: 4, bottom: 8, left: 6, right: 6 }} style={({ pressed }) => [{ maxWidth: most }, pressed && { transform: [{ translateY: 2 }] }]}>
       <Plank r={12} inside={styles.banner}>
         <View style={{ flexDirection: 'row', gap: 3 }}>{skies.map((c, i) => <Svg key={i} width={12} height={12} viewBox="0 0 12 12"><Circle cx={6} cy={6} r={5.200} fill={i <= s.round ? c : night.ink} stroke={i === s.round ? '#FFF7DC' : night.ink} strokeWidth={i === s.round ? 1.600 : 1} opacity={i < s.round ? 0.5 : 1} /></Svg>)}</View>
         <Icon name="end" size={18} />

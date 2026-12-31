@@ -2,6 +2,7 @@ import { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import type { Moment, Spot } from '../fx/moments';
+import { TIMING } from '../fx/sound';
 import type { IconName } from '../icons';
 import type { Deck } from '../types';
 import { Card, CARD } from './Cards';
@@ -12,7 +13,8 @@ type P = readonly [number, number];
 type Piece = { key: string; icon: IconName; from: P; to: P; wait: number; leaves: boolean };
 /** A card that was just played, and where in the hand it was. */
 export type Played = { of: Deck; id: number; x: number; y: number; w: number; to: P };
-export type Burst = { n: number; pieces: Piece[]; played: Played | null };
+/** `land` is when each well of the purse gets its first piece. */
+export type Burst = { n: number; pieces: Piece[]; played: Played | null; land: number[] };
 const MOST = 5;
 let last = 0;
 /** A new number each time, to tell one thing on the screen from the next. */
@@ -25,18 +27,20 @@ export const onHill = (at: Spot, width: number, span: number, cy: number): P => 
 export function burstOf(n: number, list: Moment[], who: number, well: (i: number) => P, hill: (at: Spot) => P, middle: P, played: Played | null): Burst {
   const mine = list.filter((m) => 'who' in m && m.who === who), cause = mine.find((m) => m.t === 'lure' || m.t === 'dig'), walk = mine.find((m) => m.t === 'walk');
   const away = cause && (cause.t === 'lure' || cause.t === 'dig') ? hill(cause.at) : walk?.t === 'walk' ? hill({ c: walk.c, i: 1 }) : middle, pieces: Piece[] = [];
-  let wait = 0;
+  // Each earning leaves the hill with its own sound, once the rock has broken or the dragon has landed.
+  const land = [0, 0, 0, 0, 0, 0]; let wait = (cause?.t === 'lure' ? TIMING.land : cause ? TIMING.dig : 0) + TIMING.gap;
   const send = (icon: IconName, many: number, slot: number, src: P = away) => {
     const leaves = many < 0;
-    for (let i = 0; i < Math.min(MOST, Math.abs(many)); i++) pieces.push({ key: `${icon}${slot}${i}${pieces.length}`, icon, from: leaves ? well(slot) : src, to: leaves ? src : well(slot), wait: leaves ? i * 45 : wait + i * 60, leaves });
-    if (!leaves) wait += 40;
+    if (!leaves) land[slot] = wait + FLY - 80;
+    for (let i = 0; i < Math.min(MOST, Math.abs(many)); i++) pieces.push({ key: `${icon}${slot}${i}${pieces.length}`, icon, from: leaves ? well(slot) : src, to: leaves ? src : well(slot), wait: leaves ? i * 45 : wait + i * 70, leaves });
+    if (!leaves) wait += TIMING.gap;
   };
   for (const m of mine) {
     if (m.t === 'coin') send('coin', m.n, 0);
     else if (m.t === 'res') send(RESICON[m.r], m.n, 2 + m.r);
     else if (m.t === 'egg') send('egg', m.n, 1, m.at === 'nest' ? undefined : hill(m.at));
   }
-  return { n, pieces, played };
+  return { n, pieces, played, land };
 }
 
 /** Everything in the air. It takes no touches, and each piece flies once. */

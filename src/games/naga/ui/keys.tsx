@@ -6,8 +6,8 @@ import { CatHead } from '../../../components/cat/CatHead';
 import { coats, type CoatName } from '../../../components/cat/coats';
 import { fade, move } from '../../../components/motion';
 import { Txt } from '../../../components/Txt';
-import { play } from '../../../lib/feedback';
 import { font } from '../../../theme';
+import { playCue } from '../fx/sound';
 import type { IconName } from '../icons';
 import { Fall, gilt, Grain, Slab, walnut } from './frames';
 import { Icon } from './Icon';
@@ -29,7 +29,7 @@ function usePush() {
 export function Key({ title, onPress, coat, icon, style }: { title: string; onPress: () => void; coat?: CoatName; icon?: IconName; style?: StyleProp<ViewStyle> }) {
   const { face, dusk, held, bind } = usePush(), main = !!coat, r = 17;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} {...bind} onPress={() => { play('tap'); onPress(); }} style={[{ height: KEY }, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} {...bind} onPress={() => { playCue('key'); onPress(); }} style={[{ height: KEY }, style]}>
       <View style={[StyleSheet.absoluteFill, { top: DEEP, borderRadius: r, backgroundColor: main ? '#5A3412' : '#160C14' }]} />
       <Animated.View style={[styles.face, { bottom: DEEP }, face]}>
         <Slab id={main ? 'n-main-rim' : 'n-gilt'} stops={main ? [[0, '#FFF7DC'], [0.5, '#F0C268'], [1, '#9A6322']] : gilt} r={r} />
@@ -72,7 +72,7 @@ const paw = (o: number, extra: { fill: string; stroke?: string; strokeWidth?: nu
 export function PawKey({ icon, label, onPress, size = 48, style }: { icon: keyof typeof glyphs; label: string; onPress: () => void; size?: number; style?: StyleProp<ViewStyle> }) {
   const { face, held, bind } = usePush(), o = held ? 2 : 0;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} {...bind} onPress={() => { play('tap'); onPress(); }} style={[{ width: size, height: size + 3 }, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} {...bind} onPress={() => { playCue('key'); onPress(); }} style={[{ width: size, height: size + 3 }, style]}>
       <Svg width={size} height={size} viewBox="-2 -1 60 60" style={{ position: 'absolute', top: 3.5 }}>{paw(o, { fill: '#120A16', stroke: '#120A16', strokeWidth: 4 })}</Svg>
       <Animated.View style={face}>
         <Svg width={size} height={size} viewBox="-2 -1 60 60">
@@ -88,7 +88,7 @@ export function PawKey({ icon, label, onPress, size = 48, style }: { icon: keyof
 /** One word of a carved row, like the pages of the table. */
 export function Tab({ title, on, onPress }: { title: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected: on }} onPress={() => { play('tap'); onPress(); }} style={{ flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected: on }} onPress={() => { playCue('key'); onPress(); }} style={{ flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' }}>
       {on ? <><Slab id="n-main-rim" stops={[[0, '#FFF7DC'], [0.5, '#F0C268'], [1, '#9A6322']]} r={13} style={styles.tab} /><Slab id="n-main" stops={[[0, '#FFE39A'], [0.45, '#F2BE5C'], [1, '#D28F35']]} r={11.5} style={styles.tabIn} /></> : null}
       <Txt maxFontSizeMultiplier={1.1} c={on ? '#3A1D0C' : night.parch} style={{ fontFamily: font.display, fontSize: 18, lineHeight: 24 }}>{title}</Txt>
     </Pressable>

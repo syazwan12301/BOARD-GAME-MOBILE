@@ -6,11 +6,11 @@ import Svg, { Circle, Defs, G, Path, Rect } from 'react-native-svg';
 import { CatHead } from '../../../components/cat/CatHead';
 import { fadeIn } from '../../../components/motion';
 import { Txt } from '../../../components/Txt';
-import { play } from '../../../lib/feedback';
 import { font } from '../../../theme';
 import { GOAL_POINTS, goals, GUILD_POINTS, guildPath, guilds } from '../cards';
 import { bits, countText, list, upper } from '../describe';
 import { count, squaresFor } from '../engine';
+import { playCue } from '../fx/sound';
 import { crew } from '../look';
 import type { Deck, Hill } from '../types';
 import { Card, CARD, caveSays, dragonSays } from './Cards';
@@ -53,7 +53,7 @@ export function Board({ hill, tab, open, rows, say, onTab, onOpen, onRow, onClos
               <View style={{ height: 2 * w * CARD + 16, alignSelf: 'center', width: 3 * w + 20 }}>
                 {(['dragon', 'cave'] as const).flatMap((of, r) => hill.show[of].map((id, i) => (
                   <Deal key={`${of}${id}`} order={r * 3 + i} x={i * (w + 10)} y={r * (w * CARD + 10) + 3} w={w}>
-                    <Card of={of} id={id} width={w} on={open?.of === of && open.id === id} onPress={() => { play('card'); onOpen(open?.id === id && open.of === of ? null : { of, id }); }} />
+                    <Card of={of} id={id} width={w} on={open?.of === of && open.id === id} onPress={() => { playCue('draw'); onOpen(open?.id === id && open.of === of ? null : { of, id }); }} />
                   </Deal>
                 )))}
               </View>
@@ -141,7 +141,7 @@ function Guild({ hill, width, rows, say, onRow }: { hill: Hill; width: number; r
           </>
         );
         const label = `${what}. ${taken.length ? `Taken by ${taken.map((i) => crew[i].name).join(', ')}` : 'Nobody here yet'}`;
-        return rows ? <Pressable key={row} accessibilityRole="button" disabled={!may} onPress={() => { play('tap'); onRow(row); }} accessibilityLabel={label} accessibilityState={{ disabled: !may }} style={({ pressed }) => [styles.row, !may && { opacity: 0.55 }, pressed && { transform: [{ translateY: 2 }] }]}>{body}</Pressable>
+        return rows ? <Pressable key={row} accessibilityRole="button" disabled={!may} onPress={() => onRow(row)} accessibilityLabel={label} accessibilityState={{ disabled: !may }} style={({ pressed }) => [styles.row, !may && { opacity: 0.55 }, pressed && { transform: [{ translateY: 2 }] }]}>{body}</Pressable>
           : <View key={row} accessible accessibilityLabel={label} style={styles.row}>{body}</View>;
       })}
     </>

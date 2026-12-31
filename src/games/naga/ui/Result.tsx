@@ -4,9 +4,9 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import Svg, { Circle, Defs, G, Path } from 'react-native-svg';
 import { fadeIn } from '../../../components/motion';
 import { Txt } from '../../../components/Txt';
-import { play } from '../../../lib/feedback';
 import { font } from '../../../theme';
 import { tally, winners } from '../engine';
+import { playCue } from '../fx/sound';
 import { crew } from '../look';
 import type { Hill } from '../types';
 import { Fall, gilt, Glow, Hollow, Medal, Plank } from './frames';
@@ -35,14 +35,14 @@ export function Result({ s, width, height, name, seat, onSeat, onHome, onAgain }
         {order.map((i) => {
           const on = i === seat, best = done && won.includes(i), rank = order.findIndex((o) => counts[o].total === counts[i].total) + 1;
           return (
-            <Pressable key={i} accessibilityRole="button" onPress={() => { play('tap'); onSeat(i); }} accessibilityLabel={`${name(i)}: ${counts[i].total} points`} accessibilityState={{ selected: on }} style={{ width: cell, alignItems: 'center', paddingTop: 6, paddingBottom: 6 }}>
+            <Pressable key={i} accessibilityRole="button" onPress={() => { playCue('key'); onSeat(i); }} accessibilityLabel={`${name(i)}: ${counts[i].total} points`} accessibilityState={{ selected: on }} style={{ width: cell, alignItems: 'center', paddingTop: 6, paddingBottom: 6 }}>
               <Hollow r={14} lit={on} />
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>
                 {best && <Glory size={ring * 1.9} still={still} />}
                 <Medal i={i} size={ring} mood={best ? 'happy' : done ? 'sleep' : 'look'} dull={done && !best} />
                 {best && <Crown size={ring} still={still} />}
               </View>
-              <Roll n={so(i)} size={short ? 22 : 28} c={best ? night.giltLight : night.parch} wait={false} />
+              <Roll n={so(i)} size={short ? 22 : 28} c={best ? night.giltLight : night.parch} />
               <Txt maxFontSizeMultiplier={1} numberOfLines={1} c={night.parch} style={{ fontFamily: font.bold, fontSize: 14, lineHeight: 17 }}>{done && !five ? `${rank}. ` : ''}{name(i)}</Txt>
             </Pressable>
           );
@@ -51,7 +51,7 @@ export function Result({ s, width, height, name, seat, onSeat, onHome, onAgain }
       <View style={styles.parts} pointerEvents="none">
         {parts.map(([k, label, icon], p) => (
           <View key={k} style={[styles.part, { minHeight: short ? 22 : 28, opacity: p < n ? 1 : 0.38 }]} accessible accessibilityLabel={`${label}: ${counts[seat][k]}`}>
-            <Icon name={icon} size={short ? 18 : 22} /><Txt maxFontSizeMultiplier={1} numberOfLines={1} c={night.parch} style={{ flex: 1, fontSize: 15, lineHeight: 19 }}>{label}</Txt><Roll n={p < n ? counts[seat][k] : 0} size={short ? 15 : 17} c={night.giltLight} wait={false} />
+            <Icon name={icon} size={short ? 18 : 22} /><Txt maxFontSizeMultiplier={1} numberOfLines={1} c={night.parch} style={{ flex: 1, fontSize: 15, lineHeight: 19 }}>{label}</Txt><Roll n={p < n ? counts[seat][k] : 0} size={short ? 15 : 17} c={night.giltLight} />
           </View>
         ))}
       </View>

@@ -63,7 +63,7 @@ export function HillView({ width, height, hill, who, coat, marks, stand, onPick,
   const grip = useGrip(scene, width, height), inset = useSafeAreaInsets(), dots = width * height * PixelRatio.get() ** 2;
   return (
     <View {...grip.bind} style={[{ width, height, overflow: 'hidden' }, hands]}>
-      <SceneView bg={night.sky} make={(gl) => new HillScene(gl, { bg: night.sky })} onReady={onReady} onFrame={onFrame} scale={Math.min(1, Math.sqrt(DOTS / dots))} style={StyleSheet.absoluteFill} />
+      <SceneView bg={night.sky} make={(gl) => new HillScene(gl, { bg: night.sky, spare: Platform.OS !== 'web' && process.env.EXPO_PUBLIC_GL_DEBUG !== '1' })} onReady={onReady} onFrame={onFrame} scale={Math.min(1, Math.sqrt(DOTS / dots))} style={StyleSheet.absoluteFill} />
       {scene && marks.map((m) => <Spot key={m.id} m={m} laid={laid} height={height} onPress={() => onPick(m.pick)} />)}
       {grip.moved && <HomeView onPress={grip.home} top={inset.top + 100} />}
     </View>

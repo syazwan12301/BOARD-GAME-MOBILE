@@ -126,7 +126,7 @@ export class HillScene {
   /** Reduce Motion: things fade in place, the light still changes, nothing travels. */
   calm = false;
   /** Set to false to draw without bloom. */
-  post = true; private covered = 0;
+  post = true; private covered = 0; private sofar = 0; private slow = 0;
   private fx?: Vfx; private mood: Ambient = { round: 0, caves: [] }; private frames = 0;
   /** Draw calls and triangles of the last frame, for keeping an eye on the budget. */
   readonly spent = { calls: 0, triangles: 0 };
@@ -141,7 +141,7 @@ export class HillScene {
   private walker = { from: campAt, to: campAt, t: 1, last: 1, paint: stone, face: 0 }; private trail: V3[] = []; private pace = STRIDE; private stood: { c: number; k: number } | null = null;
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private elevation: number; private horizon = 0.8;
 
-  constructor(gl: GL, private opts: { bg: string; elevation?: number; bare?: boolean; post?: boolean }) {
+  constructor(gl: GL, private opts: { bg: string; elevation?: number; bare?: boolean; post?: boolean; /** Give up bloom when this device cannot keep pace with it. */ spare?: boolean }) {
     this.gl = gl; this.elevation = opts.elevation ?? ELEVATION; this.view = new Orbit(this.elevation, 6); this.post = opts.post ?? true;
     this.figure = program(gl, figureVert, figureFrag); this.ground = program(gl, groundVert, groundFrag); this.flat = program(gl, flatVert, flatFrag);
     // No bones in a mesh means bones of zero.
@@ -349,7 +349,14 @@ export class HillScene {
   project(p: V3) { return onScreen(this.vp, ...p); }
   settled() { if (this.trail.length || this.walker.t < 1 || this.queue.length || this.gone.length) return false; for (const i of this.items.values()) if (i.t < 1) return false; return true; }
 
+  /** Two seconds under 35 frames a second, after a warm-up: the glow goes, the game stays smooth. */
+  private spare(dt: number) {
+    if (!this.opts.spare || !this.post || dt > 0.2 || (this.sofar += dt) < 4) return;
+    this.slow = dt > 1 / 35 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
+    if (this.slow > 2) { this.post = false; this.dirty = true; }
+  }
   step(real: number) {
+    this.spare(real);
     const dt = Math.min(real, 1 / 20); let busy = false;
     this.clock += dt; this.since += real;
     while (this.queue.length && this.queue[0].at <= this.clock) this.queue.shift()!.run();

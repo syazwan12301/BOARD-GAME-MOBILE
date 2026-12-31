@@ -45,5 +45,8 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `scripts/make-sounds.mjs` | Rebuilds the sound effects |
 | `scripts/sim.ts`, `scripts/sim-tangga.ts` | Bot against bot, to check balance |
 | `scripts/bake-tower.mjs` | Rebuilds the bricks, sprouts and animals of Tangga Lotong |
-| `scripts/bake-naga.mjs`, `scripts/render-naga.mjs` | Rebuild the dragons and hill of Gua Naga, and the pictures on its cards |
+| `scripts/bake-naga.mjs`, `scripts/bake-props.mjs`, `scripts/render-naga.mjs` | Rebuild the dragons, hill and scenery of Gua Naga, and the pictures on its cards |
+| `scripts/make-naga-sounds.mjs` | Synthesise every sound of Gua Naga (needs ffmpeg) |
+| `scripts/preview-dragons.mjs`, `scripts/preview-vfx.mjs` | Contact sheets of the dragons' acts and of the effects |
+| `docs/naga/` | How Gua Naga should look, move and sound |
 | `scripts/preview-tower.mjs <tmpDir> [turns] [yaw] [--art]` | Renders a palace; `--art` rebuilds its home screen picture |

@@ -1,4 +1,4 @@
-import { DX, DZ, gridOf, MAPS, N, SPAN } from '../engine';
+import { DX, DZ, FLOWERS_EACH, gridOf, MAPS, N, SPAN } from '../engine';
 import { axes, dot, onGround, onScreen, Orbit, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
 import type { Piece, Spot, Tower } from '../types';
@@ -21,14 +21,12 @@ const MID = (N - 1) / 2, SIDE = 12.9, W = 26, ACROSS = 8, DOWN = 5, FLOATS = 12;
 /** A piece settles from this high, over this long at most; a whole staircase takes no longer than RUN. */
 const DROP = LEVEL * 0.6, SETTLE = 0.2, RUN = 1.8, REFIT = 1, HEADROOM = 2.6;
 const KIND: Record<MeshName, number> = { block: 0, tall: 0, bridge: 1, sprout: 2, fern: 2, lotong: 3, frog: 4, butterfly: 5, ball: 6, pot: 7 };
-const HOME = { lotong: [-6, -0.68, 15.1], butterfly: [0, 0.3, 15], frog: [6, -0.68, 15] } satisfies Record<string, V3>;
+const HOME = { lotong: [-7, -0.68, 15.1], butterfly: [0, 1.2, 15], frog: [5.6, -0.68, 15] } satisfies Record<string, V3>;
 const LEAF = ['sprout', 'fern', 'pot'] as const;
 const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
 const keyOf = (p: Piece) => `${p.k}${p.x},${p.y},${p.z},${p.d ?? ''}`;
 const ease = (t: number) => t * t * (3 - 2 * t);
-/** Four soft paws hold the tray, one at each corner: x, z, size and stretch of a pad and three toes. */
-const PAWS = [[11.75, 11.75, 1.35, 0.52], [11.72, 12.78, 0.7, 0.9], [12.5, 12.5, 0.74, 0.9], [12.78, 11.72, 0.7, 0.9]];
 /** The outermost points of a tower, one for each way a camera may look at it. */
 const AROUND: V3[] = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * 0.9, 0.44, Math.sin(i * Math.PI / 4) * 0.9]);
 const world = (s: Spot): V3 => [s.x - MID, s.y * LEVEL, s.z - MID];
@@ -37,8 +35,8 @@ const world = (s: Spot): V3 => [s.x - MID, s.y * LEVEL, s.z - MID];
 export class TowerScene {
   onLand?: (k: Piece['k']) => void;
   /** The board's own best angle. What the player does goes in `view`. */
-  yaw = 0; view: Orbit;
-  private items = new Map<string, Item>(); 
+  yaw = 0.1; view: Orbit;
+  private items = new Map<string, Item>();
   private guest: Record<'lotong' | 'frog' | 'butterfly', Guest>;
   private calm = false; private dirty = true; private idle = 0; private drawn = new Float32Array(16);
   private gl: GL; private ground: Prog; private piece: Prog; private quad: WebGLVertexArrayObject; private mesh = {} as Record<MeshName, Mesh>;
@@ -47,14 +45,14 @@ export class TowerScene {
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private aspect = 0;
   /** The tower's outline the camera is fitted to, and the one it is easing from. */
   private tops: V3[] = AROUND.map((): V3 => [0, 0, 0]); private was = this.tops; private fitted = 1;
-  private bg: V3; private ground8 = new Float32Array(64);
+  private bg: V3; private ground8 = new Float32Array(64); private left = [0, 0, 0];
   private lit = new Float32Array(64); private glow = new Float32Array(64);
   /** Set when the phone asks for less motion: pieces and visitors then fade in where they stand. */
   reduceMotion = false;
 
   constructor(gl: GL, private opts: { bg: string; elevation?: number; cutout?: boolean }) {
     this.gl = gl; this.bg = linear(opts.bg);
-    this.elevation = opts.elevation ?? 1.08; this.view = new Orbit(this.elevation, SIDE);
+    this.elevation = opts.elevation ?? 1.02; this.view = new Orbit(this.elevation, SIDE);
     this.ground = this.program(groundVert, groundFrag); this.piece = this.program(pieceVert, pieceFrag);
     this.quad = gl.createVertexArray()!;
     gl.bindVertexArray(this.quad);
@@ -106,6 +104,7 @@ export class TowerScene {
   /** Bring the table in line with the game. New pieces settle one after another, then the visitors move. */
   sync(s: Tower, draft: Piece[] = [], opts: { still?: boolean; visitors?: boolean } = {}) {
     MAPS[s.map].join('').split('').forEach((c, i) => { this.ground8[i] = 'LDG'.indexOf(c); });
+    this.left = [0, 1, 2].map((t) => FLOWERS_EACH - [...s.pieces, ...draft].filter((p) => p.k === 'flower' && p.c === t).length);
     this.dirty = true;
     const want = new Map<string, { p: Piece; draft: boolean }>(), before = this.items.size;
     for (const p of s.pieces) want.set(keyOf(p), { p, draft: false });
@@ -290,9 +289,15 @@ export class TowerScene {
       const leaf = p.k === 'flower', y = this.reduceMotion ? 0 : DROP * (1 - t) ** 3;
       rows[leaf ? LEAF[p.c] : p.k].push(p.x - MID, p.y * LEVEL + y, p.z - MID, 1, p.k === 'bridge' ? (p.d! * Math.PI) / 2 : leaf ? seed : 0, 1, 0, 0, leaf ? p.c : (seed * 3 + p.y) % 4, draft ? 1 : 0, Math.min(1, t * 1.6), 0);
     }
+    // What is still unplanted grows in the hedge, so you can see how much of each is left.
+    const seen = [0, 0, 0];
+    for (let i = 0; i < 48; i++) {
+      const c = [0, 2, 1][i % 3]; if (seen[c]++ >= this.left[c]) continue;
+      const u = -11.2 + (i % 12) * 2.0, [x, z] = [[u, -12.2], [12.2, u], [-u, 12.2], [-12.2, -u]][Math.floor(i / 12)];
+      rows[LEAF[c]].push(x, 0, z, c === 2 ? 0.95 : 1.05 + 0.12 * Math.sin(i * 5), i * 1.7, 1 + 0.3 * Math.sin(i * 3.1) ** 2, 0, 0, c, 0, 1, 0);
+    }
     const guests = Object.values(this.guest).filter((g) => g.shown);
     if (fading || guests.some((g) => g.a < 1)) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
-    this.batch('ball', [0, 1, 2, 3].flatMap((k) => PAWS.flatMap(([x, z, size, tall]) => [x * (k & 1 ? 1 : -1), 0, z * (k & 2 ? 1 : -1), size, 0, tall, 0, 0, 0, 0, 1, 0])));
     for (const k of ['block', 'tall', 'bridge', ...LEAF] as const) this.batch(k, rows[k]);
     for (const g of guests) {
       const yaw = this.yaw + this.view.yaw + (g.mesh === 'frog' ? -0.35 : 0.15); // always half turned to whoever is looking

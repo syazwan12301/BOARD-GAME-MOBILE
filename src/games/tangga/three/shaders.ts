@@ -47,54 +47,80 @@ uniform vec3 uRight, uUp, uFwd;
 uniform vec2 uTan;
 uniform vec4 uMap[16];                     // ground colour at each of the 8x8 holes
 uniform vec4 uLit[16];                     // 1 = a staircase may start there
-const float HALF = 12.9, LAND = 11.6, EDGE = 1.5, DEEP = 0.34;
+float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+const float HALF = 12.9, LAND = 11.55, EDGE = 0.7, DEEP = 0.34;
 float slab(vec3 p) { vec2 w = vec2(rrect(p.xz, vec2(HALF), EDGE) + 0.16, abs(p.y + DEEP) - DEEP + 0.16); return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - 0.16; }
-float groundAt(vec2 k) { k = clamp(k, 0.0, 7.0); int i = int(k.y) * 8 + int(k.x); return uMap[i / 4][i % 4]; }
-vec3 one(float t) { return vec3(t < 0.5 ? 1.0 : 0.0, t > 0.5 && t < 1.5 ? 1.0 : 0.0, t > 1.5 ? 1.0 : 0.0); }
-vec3 tint(int t) { return lin(t == 0 ? vec3(0.765, 0.875, 0.580) : t == 1 ? vec3(0.320, 0.575, 0.480) : vec3(0.850, 0.655, 0.355)); }
-/** Three flat colours; px is how much ground one pixel covers. */
-vec3 trayTop(vec2 p, float px) {
-  float rim = rrect(p, vec2(LAND), 1.1);
-  // Every hole claims the ground around it; claims blend, which rounds the corners.
-  vec2 g = (p + 10.5) / 3.0, k = floor(g), f = g - k; f = smoothstep(0.22, 0.78, f);
-  vec3 w = mix(mix(one(groundAt(k)), one(groundAt(k + vec2(1, 0))), f.x), mix(one(groundAt(k + vec2(0, 1))), one(groundAt(k + vec2(1, 1))), f.x), f.y);
-  int a = w.x >= w.y && w.x >= w.z ? 0 : w.y >= w.z ? 1 : 2, b = a == 0 ? (w.y > w.z ? 1 : 2) : a == 1 ? (w.x > w.z ? 0 : 2) : (w.x > w.y ? 0 : 1);
-  vec3 col = mix(tint(b), tint(a), 0.5 + 0.5 * min(1.0, (w[a] - w[b]) / max(0.08, px)));
-
-  vec2 id = clamp(floor(g + 0.5), 0.0, 7.0), o = p + 10.5 - id * 3.0;
-  int n = int(id.y) * 8 + int(id.x); float r = length(o), lit = uLit[n / 4][n % 4];
-  vec3 own = col;
-  col = mix(col, mix(col, vec3(1.0, 1.0, 0.86), 0.40), lit * smoothstep(0.76 + px, 0.66, r));
-  vec2 leaf = mat2(0.80, 0.60, -0.60, 0.80) * vec2(abs(o.x) - 0.12, o.y + 0.08);
-  vec3 soil = own * (0.62 + 0.10 * smoothstep(-0.4, 0.4, o.y - o.x));
-  soil = mix(soil, own * 0.84, smoothstep(1.2, 0.8, length(leaf / vec2(0.15, 0.075))));
-  col = mix(col, soil, smoothstep(0.48 + px, 0.38, r));
-
-  col *= 0.86 + 0.14 * smoothstep(0.0, 0.45, -rim);
-  float t = clamp(rim / (HALF - LAND), 0.0, 1.0);                                               // a low, plump hedge
-  return mix(col, lin(vec3(0.47, 0.67, 0.51)) * (0.84 + 0.26 * sqrt(max(0.0, 4.0 * t * (1.0 - t)))), smoothstep(0.0, 0.04 + px, rim));
+float groundAt(vec2 p) { vec2 k = clamp(floor((p + 10.5) / 3.0 + 0.5), 0.0, 7.0); int i = int(k.y) * 8 + int(k.x); return uMap[i / 4][i % 4]; }
+/** Overlapping blades of grass, or leaf litter: one leaf per square of a turned grid. */
+float leaves(vec2 p, float size, float slim) {
+  p = mat2(0.8, 0.6, -0.6, 0.8) * p / size; vec2 id = floor(p), f = fract(p) - 0.5;
+  float r = hash2(id), a = r * 6.283; f += (vec2(hash2(id + 7.1), hash2(id + 3.7)) - 0.5) * 0.4;
+  f = mat2(cos(a), sin(a), -sin(a), cos(a)) * f;
+  float d = length(vec2(f.x, f.y / slim)) - 0.42;
+  return smoothstep(0.05, -0.05, d) * (0.45 + 0.55 * step(0.0, f.y)) * step(0.25, hash2(id + 1.3));
+}
+vec3 trayTop(vec2 p) {
+  vec2 a = abs(p); float rim = max(a.x, a.y) - LAND;
+  if (rim > 0.0) { // the raised hedge all round
+    vec3 h = lin(vec3(0.13, 0.62, 0.30)) * (0.86 + 0.26 * leaves(p, 0.62, 0.5)) * (0.72 + 0.28 * smoothstep(0.0, 0.16, rim));
+    return h;
+  }
+  // Patches with ragged, leafy borders. Greens grow over the gold path, so the path is what falls into shade.
+  vec2 warp = vec2(noise2(p * 0.9), noise2(p * 0.9 + 19.0)) * 0.9 + vec2(noise2(p * 5.0 + 5.0), noise2(p * 5.0 + 31.0)) * 0.42 - 0.66;
+  float t = groundAt(p + warp), lit = groundAt(p + warp - vec2(-0.13, 0.13));
+  vec3 col;
+  if (t < 0.5) col = lin(mix(vec3(0.58, 0.77, 0.20), vec3(0.72, 0.87, 0.32), leaves(p, 0.42, 0.34) * 0.8 + 0.25 * leaves(p + 3.3, 0.55, 0.3)));
+  else if (t < 1.5) col = lin(mix(vec3(0.03, 0.36, 0.26), vec3(0.10, 0.53, 0.37), leaves(p, 0.60, 0.5) * 0.8 + 0.3 * leaves(p + 5.1, 0.45, 0.45)));
+  else {
+    float grit = noise2(p * 2.3) * 0.6 + noise2(p * 9.0) * 0.4;
+    col = lin(mix(vec3(0.72, 0.44, 0.14), vec3(0.87, 0.60, 0.25), grit));
+    vec2 g = p / 1.1, id = floor(g), f = fract(g) - 0.5 - (vec2(hash2(id), hash2(id + 4.0)) - 0.5) * 0.6; float r = hash2(id + 9.0);
+    if (r > 0.62) { float d = length(f * vec2(1.0, 1.4)) - 0.05 - 0.07 * r; col = mix(col, col * 0.55, smoothstep(0.05, 0.0, length((f - vec2(0.03, -0.02)) * vec2(1.0, 1.4)) - 0.05 - 0.07 * r)); col = mix(col, lin(vec3(0.86, 0.76, 0.62)), smoothstep(0.02, -0.02, d)); }
+  }
+  if (t > lit + 0.5 || (t < 0.5 && lit > 0.5 && lit < 1.5)) col *= 0.62;
+  // Every square shows faintly, so an arch can be seen to cover four of them.
+  vec2 e = abs(fract(p) - 0.5); // cell borders lie on whole numbers
+  float line = smoothstep(0.035, 0.0, min(0.5 - e.x, 0.5 - e.y));
+  col *= 1.0 - 0.15 * line;
+  vec2 id = floor((p + 10.5) / 3.0 + 0.5), o = p + 10.5 - id * 3.0;
+  float d = rrect(o, vec2(0.47), 0.07);
+  int n = int(clamp(id.y, 0.0, 7.0)) * 8 + int(clamp(id.x, 0.0, 7.0));
+  col = mix(col, lin(vec3(1.0, 0.98, 0.86)), 0.62 * uLit[n / 4][n % 4] * smoothstep(0.30, 0.24, rrect(o, vec2(0.47), 0.10))); // still: nothing here pulses
+  if (d < 0.08) {
+    vec3 pit = lin(vec3(0.02, 0.24, 0.15)) * (0.55 + 0.9 * smoothstep(-0.45, 0.45, o.y - o.x));
+    float knob = length(o) - 0.27;
+    pit *= 1.0 - 0.45 * smoothstep(0.12, 0.0, length(o - vec2(0.07, -0.05)) - 0.27);
+    pit = mix(pit, lin(vec3(0.14, 0.62, 0.33)) * (1.0 + 0.5 * smoothstep(-0.09, 0.0, knob) * dot(normalize(o + 1e-4), normalize(SUN.xz))), smoothstep(0.02, -0.02, knob));
+    col = mix(col, lin(vec3(0.93, 0.95, 0.84)), smoothstep(0.07, 0.05, d));
+    col = mix(col, pit, smoothstep(0.02, -0.01, d));
+  }
+  return col * (0.78 + 0.22 * smoothstep(0.0, 0.35, -rim));
 }
 void main() {
   vec3 rd = normalize(uFwd + uRight * vNdc.x * uTan.x + uUp * vNdc.y * uTan.y);
   vec3 col = uBg, hit = uEye + rd * 200.0;
-  float down = min(rd.y, -1e-3);
-  vec3 top = uEye - rd * (uEye.y / down), low = uEye - rd * ((uEye.y + 2.0 * DEEP) / down);
-  float px = min(length(fwidth(top.xz)) * 0.7, 0.3);
   if (rd.y < 0.0) {
-    float d0 = rrect(top.xz, vec2(HALF), EDGE), d1 = rrect(low.xz, vec2(HALF), EDGE); bool on = false;
-    if (d0 < -0.16) {
-      hit = top; vec3 n = vec3(0.0, 1.0, 0.0); on = true;
-      col = trayTop(top.xz, px) * corner(top, n) * mix(0.60, 1.0, sunlight(top, n));
-    } else if (min(d0, d1) < 0.7) { // only here can the tray's side show
-      float t = (0.2 - uEye.y) / rd.y;
+    vec3 top = uEye - rd * (uEye.y / rd.y);
+    if (rrect(top.xz, vec2(HALF), EDGE) < -0.16) {
+      hit = top; vec3 n = vec3(0.0, 1.0, 0.0);
+      col = trayTop(top.xz) * corner(top, n) * mix(0.46, 1.0, sunlight(top, n));
+    } else {
+      float t = (0.2 - uEye.y) / rd.y; bool on = false;
       for (int i = 0; i < 26; i++) { float d = slab(uEye + rd * t); if (d < 0.006) { on = true; break; } t += d; if (d > 3.0) break; }
       if (on) {
         hit = uEye + rd * t; vec2 e = vec2(0.01, 0.0);
         vec3 n = normalize(vec3(slab(hit + e.xyy) - slab(hit - e.xyy), slab(hit + e.yxy) - slab(hit - e.yxy), slab(hit + e.yyx) - slab(hit - e.yyx)));
-        col = lin(vec3(0.41, 0.61, 0.46)) * (0.66 + 0.40 * clamp(dot(n, SUN), 0.0, 1.0));
+        col = lin(vec3(0.10, 0.52, 0.26)) * (0.62 + 0.40 * clamp(dot(n, SUN), 0.0, 1.0));
+      } else {
+        hit = uEye + rd * ((-2.0 * DEEP - uEye.y) / rd.y);
+        float d = rrect(hit.xz - vec2(0.75, -0.5), vec2(HALF), EDGE);
+        col = uBg * mix(vec3(0.46, 0.55, 0.60), vec3(1.0), smoothstep(-0.8, 1.5, d));
       }
     }
-    if (!on) { hit = low; col = uBg * mix(vec3(0.66, 0.73, 0.77), vec3(1.0), smoothstep(-0.9, 1.6, rrect(low.xz - vec2(0.3, -0.2), vec2(HALF), EDGE))); }
   }
   vec4 c = uViewProj * vec4(hit, 1.0);
   gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0);
@@ -130,7 +156,7 @@ in vec3 vWorld, vNor, vObj, vObjN;
 in float vAo;
 flat in vec4 vLook;
 out vec4 outColor;
-uniform float uKind;                       // 0 block, 1 arch, 2 leaves, 3 Lotong, 4 frog, 5 butterfly, 6 paw, 7 pot
+uniform float uKind;                       // 0 block, 1 arch, 2 leaves, 3 Lotong, 4 frog, 5 butterfly, 7 pot
 
 float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float noise(vec3 p) {
@@ -197,7 +223,6 @@ void main() {
   } else if (uKind < 3.5) c = lotong(vObj);
   else if (uKind < 4.5) { c = frog(vObj); sheen = 0.16; }
   else if (uKind < 5.5) c = butterfly(vObj);
-  else if (uKind < 6.5) c = lin(vec3(0.58, 0.76, 0.58));
   else {
     c = leafTint(2.0) * mix(0.86, 1.08, noise(vObj * vec3(3.0, 11.0, 3.0)));
     c *= 1.0 - 0.38 * smoothstep(0.05, 0.02, abs(vObj.y - 0.24)) - 0.38 * smoothstep(0.05, 0.02, abs(vObj.y - 0.58));

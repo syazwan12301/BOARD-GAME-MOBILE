@@ -277,7 +277,7 @@ export default function Play() {
   const quiet = turn && picks.length === 1;
   const say = beat ? beat.line
     : s.over ? '' : passing ? `Pass the phone to ${crew[who].name}.`
-    : visiting ? `${name(seat)}: ${points[seat]} points so far, ${keeper.dragons.length} dragon and ${keeper.caves.length} cave cards in hand.`
+    : visiting ? `${name(seat)}: ${points[seat]} ${points[seat] === 1 ? 'point' : 'points'} so far, ${keeper.dragons.length} dragon and ${keeper.caves.length} cave cards in hand.`
     : !mine ? `${crew[who].name} is thinking.`
     : give ? give.length === 1 ? 'Two for one: tap a second resource to give.' : 'Now tap the one you want.'
     : leaving ? 'Pass for the rest of this round? You keep your coins.'

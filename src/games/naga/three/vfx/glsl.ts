@@ -152,7 +152,7 @@ void main() {
 }`;
 /** Dark at the rim, the body's own colour, hot in the middle. */
 const ramp = /* glsl */ `vec3 ramp(vec3 core, vec3 body, vec3 edge, float v) { return v < 0.45 ? mix(edge, body, smoothstep(0.08, 0.42, v)) : mix(body, core, smoothstep(0.56, 0.95, v)); }
-vec4 lay(vec3 c, float a, float add, float glow, float v, float only) { return only > 0.5 ? vec4(c * a * glow * (0.35 + 0.65 * v), 0.0) : vec4(c * a, a * (1.0 - add)); }`;
+vec4 lay(vec3 c, float a, float add, float glow, float v, float only) { return only > 0.5 ? vec4(c * a * glow * (0.10 + 0.22 * v), 0.0) : vec4(c * a, a * (1.0 - add)); }`;
 export const particleFrag = /* glsl */ `#version 300 es
 precision mediump float;
 in highp vec2 vUv; in float vHigh;

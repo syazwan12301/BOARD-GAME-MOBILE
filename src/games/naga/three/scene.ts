@@ -12,12 +12,12 @@ import props from './props.json';
 import { ACTS, type Act } from './rig';
 import signs from './signs.json';
 import { airFrag, figureFrag, figureVert, flatFrag, flatVert, groundFrag, groundVert, screenVert, skyFrag } from './shaders';
-import { Vfx, type Burst, type Camera, type VfxOpts } from './vfx';
+import { Vfx, type Ambient, type Burst, type Camera, type VfxOpts } from './vfx';
 
 export type MeshName = keyof typeof raw;
 type PropName = keyof typeof props;
 /** Flat things share one square; each kind keeps its own list. */
-type FlatName = 'shadow' | 'pool' | 'ring' | 'sign' | 'flame' | 'pulse';
+type FlatName = 'shadow' | 'pool' | 'ring' | 'sign' | 'flame';
 type Name = MeshName | PropName | FlatName;
 type Mesh = { vao: WebGLVertexArrayObject; n: number; inst: WebGLBuffer; buffers: WebGLBuffer[] };
 type Paint = [V3, V3, V3];
@@ -56,11 +56,13 @@ const looks: { mesh: PropName; paint: Paint }[] = [
   { mesh: 'gem', paint: inks('#1F7F92', '#A5F4EE', '#1F5C6C') }, { mesh: 'cap', paint: inks('#C9791E', '#FFD884', '#8D5A1A') },
 ];
 const plants: Partial<Record<Name, 1 | 2>> = { tree: 1, tuft: 1, fern: 1, cap: 1, gem: 1, rock: 1, fire: 1, vine: 2, lantern: 2, drip: 2, root: 2 };
-const flats: Record<FlatName, number> = { shadow: 3, pool: 7, ring: 4, sign: 2, flame: 6, pulse: 5 };
+const flats: Record<FlatName, number> = { shadow: 3, pool: 7, ring: 4, sign: 2, flame: 6 };
 const still = (paint: Paint, mesh: Name, at: V3, size = 1, yaw = 0, seed = 0): Item => ({ mesh, at, size, yaw, paint, seed, t: 1, wait: 0, rest: 1, style: 'grow', from: at, shine: 0, sway: 0, alive: false, solid: 1 });
 
 /** How high the rock behind a ledge stands. The same sum as in bake-naga.mjs. */
 const crown = (c: number, x: number) => { const u = x - X0 - clamp(Math.round((x - X0) / COL), 0, 3) * COL; return (2 - c) * RISE + 1.27 + 0.2 * Math.cos(u * 2.73) + 0.12 * Math.sin(x * 1.3 + c * 2); };
+/** The height of the ground, for anything that has to land on it. Past the front of the hill it falls away. */
+const groundAt = (_x: number, z: number) => (z < -1.35 ? 2 * RISE : z < 1.95 ? RISE : z < 5.2 ? 0 : -0.2 - 0.34 * (z - 4.95) ** 1.3);
 /** Everything that is there from the start and never moves: nothing here stands on a space, a path stone or a button. */
 const dressing: readonly Item[] = (() => {
   const out: Item[] = []; let s = 11; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -117,12 +119,12 @@ export class HillScene {
   /** Set to false to draw without bloom. */
   post = true;
   onLand?: (what: 'dragon' | 'egg' | 'thing') => void;
-  readonly vfx: Vfx;
+  private fx?: Vfx; private mood: Ambient = { round: 0, caves: [] }; private frames = 0;
   /** Draw calls and triangles of the last frame, for keeping an eye on the budget. */
   readonly spent = { calls: 0, triangles: 0 };
   private gl: GL; private mesh: Partial<Record<Name, Mesh>> = {}; private rows: Partial<Record<Name, Rows>> = {}; private tex: WebGLTexture; private grain: WebGLTexture; private bloom?: Bloom; private dead = false;
   private figure: Program; private ground: Program; private flat: Program; private sky?: Program; private air?: Program;
-  private items = new Map<string, Item>(); private gone: Item[] = []; private acts = new Map<string, Playing>(); private rings: V3[] = []; private ringT = 1; private pulses: { at: V3; size: number; t: number; last: number; tint: V3 }[] = [];
+  private items = new Map<string, Item>(); private gone: Item[] = []; private acts = new Map<string, Playing>(); private rings: V3[] = []; private ringT = 1;
   private queue: { at: number; run: () => void }[] = []; private dug: boolean[][] = [];
   /** Light in every space, where it is going, and what a hit adds for a moment. */
   private lit = new Float32Array(12); private goal = new Float32Array(12); private flash = new Float32Array(12); private shown = new Float32Array(12);
@@ -132,7 +134,7 @@ export class HillScene {
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private elevation: number; private horizon = 0.8;
 
   constructor(gl: GL, private opts: { bg: string; elevation?: number; bare?: boolean; post?: boolean }) {
-    this.gl = gl; this.elevation = opts.elevation ?? ELEVATION; this.view = new Orbit(this.elevation, 6); this.post = opts.post ?? true; this.vfx = new Vfx(gl);
+    this.gl = gl; this.elevation = opts.elevation ?? ELEVATION; this.view = new Orbit(this.elevation, 6); this.post = opts.post ?? true;
     this.figure = program(gl, figureVert, figureFrag); this.ground = program(gl, groundVert, groundFrag); this.flat = program(gl, flatVert, flatFrag);
     // No bones in a mesh means bones of zero.
     gl.vertexAttrib4f(9, 0, 0, 0, 0);
@@ -144,8 +146,13 @@ export class HillScene {
     this.grain = this.picture(N, N, px, false);
     this.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
+  /** The effects have shaders of their own, so they are built once the hill is already on screen, or when something first happens. */
+  get vfx(): Vfx {
+    if (!this.fx) { this.fx = new Vfx(this.gl, groundAt); this.fx.host = { program: null, texture: this.tex, blend: false }; this.fx.calm = this.calm; this.fx.ambient(this.mood); }
+    return this.fx;
+  }
   /** Turn Reduce Motion on or off. */
-  quiet(on: boolean) { this.calm = on; this.vfx.calm = on; this.dirty = true; }
+  quiet(on: boolean) { this.calm = on; if (this.fx) this.fx.calm = on; this.dirty = true; }
   private picture(w: number, h: number, px: Uint8Array, clampIt: boolean) {
     const gl = this.gl, tex = gl.createTexture()!, wrap = clampIt ? gl.CLAMP_TO_EDGE : gl.REPEAT;
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -183,7 +190,7 @@ export class HillScene {
     this.owner = who; this.walker.paint = [rgb(coat), rgb('#FFF6E6'), rgb('#C4483F')]; this.dirty = true; this.items = want;
     this.dug = s.keepers[who].rooms.map((row) => row.map((r) => r.cave !== null));
     s.keepers[who].rooms.forEach((row, c) => row.forEach((r, i) => { this.goal[c * 4 + i] = r.cave === null ? 0.05 : r.dragon === null ? 0.72 : 1; }));
-    this.vfx.calm = this.calm; this.vfx.ambient({ round: s.round, caves: this.dug });
+    this.mood = { round: s.round, caves: this.dug }; this.fx?.ambient(this.mood);
     this.sun(s.round, this.owner < 0 || !old.size);
     if (at_once) { this.lit.set(this.goal); this.flash.fill(0); this.placed = this.clock; if (moved) this.stand(null); else if (this.stood) this.stand(this.stood); return; }
     this.stage(want, old, opts.moments ?? [], who);
@@ -198,19 +205,19 @@ export class HillScene {
   private finish(quiet: boolean) {
     const late = this.queue; this.queue = [];
     if (!quiet) for (const q of late) q.run();
-    this.gone = []; if (quiet) { this.acts.clear(); this.pulses = []; }
+    this.gone = []; if (quiet) { this.acts.clear(); }
   }
   private stage(want: Map<string, Item>, old: Map<string, Item>, list: Moment[], who: number) {
     const own = list.filter((m) => !('who' in m) || m.who === who), digs = new Map<string, number>(), hits = new Map<string, number>(), later = (at: number, run: () => void) => this.queue.push({ at: this.clock + at, run }), name = (p: { c: number; i: number }) => `${p.c}${p.i}`;
     let next = 0, base = 0;
     for (const m of own) {
       if (m.t === 'walk') { for (let i = 0; i < 4; i++) later(i * 0.07, () => this.lift(m.c, i, 0.55)); }
-      if (m.t === 'dig') { const at = next, p = spaceAt(m.at.c, m.at.i), tint = tints[m.at.c]; digs.set(name(m.at), at); next += 0.14; base = Math.max(base, at + 0.3); later(at + 0.05, () => { this.burst('dust', [p[0], p[1] + 0.5, p[2]], { color: tint, size: 1.1 }); this.burst('rubble', [p[0], p[1] + 0.45, p[2]], { color: crag[m.at.c][1] }); this.onLand?.('thing'); }); later(at + 0.24, () => this.lift(m.at.c, m.at.i, 1.5)); }
+      if (m.t === 'dig') { const at = next, p = spaceAt(m.at.c, m.at.i); digs.set(name(m.at), at); next += 0.14; base = Math.max(base, at + 0.3); later(at, () => { this.burst('rubble', p, { color: tints[m.at.c] }); this.onLand?.('thing'); }); later(at + 0.24, () => this.lift(m.at.c, m.at.i, 1.5)); }
       if (m.t === 'lure') {
         const at = digs.has(name(m.at)) ? digs.get(name(m.at))! + 0.34 : next, hit = at + 0.1 + (this.calm ? 0 : LAST.leap), big = kinds[dragons[m.id].kind].size === 'large';
         hits.set(name(m.at), at); next = at + 0.14; base = Math.max(base, hit); later(at, () => this.lift(m.at.c, m.at.i, 1.3));
         if (big) later(hit - 0.02, () => { if (!this.calm) this.pushT = 0; });
-        if (big) later(hit + 0.42, () => this.play(`dragon${name(m.at)}:${m.id}`, 'roar'));
+        if (big) later(hit + 0.36, () => { this.play(`dragon${name(m.at)}:${m.id}`, 'roar'); if (this.calm) return; const p = spaceAt(m.at.c, m.at.i); this.burst('fire', [p[0] + 0.05, p[1] + 1.15, p[2] + 0.55], { to: [p[0] + 0.5, p[1] + 1.05, p[2] + 1.7], size: 0.7 }); });
       }
     }
     // Everything it earned comes in one after the other, closer together the more there is.
@@ -232,10 +239,10 @@ export class HillScene {
     const by = () => { const w = this.walker.to; return [w[0], w[1] + 0.75, w[2]] as V3; };
     for (const m of talk) {
       const at = turn; turn += gap;
-      if (m.t === 'res' && m.n > 0) later(at, () => this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[m.r], by(), { n: m.n }));
-      if (m.t === 'coin' && m.n > 0) later(at, () => this.burst('coin', by(), { n: m.n }));
+      if (m.t === 'res' && m.n > 0) later(at, () => this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[m.r], by(), { n: Math.min(5, m.n), size: 0.8 }));
+      if (m.t === 'coin' && m.n > 0) later(at, () => this.burst('coin', by(), { n: Math.min(6, m.n), size: 0.8 }));
       if (m.t === 'card') later(at, () => this.burst('spark', by(), { color: m.of === 'dragon' ? back[0] : tints[1] }));
-      if (m.t === 'guild') later(at, () => { const w = this.walker.to; this.burst('guild', by()); this.ring([w[0], w[1] + 0.05, w[2]], 2.4, gilt[0], 0.6); });
+      if (m.t === 'guild') later(at, () => { const w = this.walker.to; this.burst('guild', w); });
       if (m.t === 'cache' || m.t === 'tuck' || m.t === 'grown') { const p = spaceAt(m.at.c, m.at.i); later(at + 0.3, () => { this.play(`dragon${name(m.at)}:`, m.t === 'cache' ? 'eat' : 'happy'); if (m.t !== 'cache') this.burst(m.t, [p[0], p[1] + 0.5, p[2]], { n: m.t === 'tuck' ? m.n : undefined }); if (m.t === 'grown') this.lift(m.at.c, m.at.i, 0.8); }); }
     }
     const all = (act: Act) => { let q = 0; for (const [k, it] of want) if (it.alive) later(0.15 + 0.07 * q++, () => this.play(k, act)); };
@@ -245,7 +252,6 @@ export class HillScene {
   }
   private burst(what: Burst, at: V3, opts?: VfxOpts) { this.vfx.emit(what, at, opts); }
   private lift(c: number, i: number, much: number) { this.flash[c * 4 + i] = Math.max(this.flash[c * 4 + i], much * (this.calm ? 0.5 : 1)); }
-  private ring(at: V3, size: number, tint: V3, last = 0.5) { if (!this.calm) this.pulses.push({ at, size, t: 0, last, tint }); }
   /** Have one figure do something once. `key` may be the start of its name. */
   private play(key: string, act: Act) {
     if (this.calm) return;
@@ -335,7 +341,6 @@ export class HillScene {
       if (it.t < 1) { it.t = Math.min(1, it.t + dt / LAST[it.style]); if (it.t === 1) this.landed(k, it); } else it.rest = Math.min(1, it.rest + dt / SETTLE);
     }
     if (this.gone.length) { busy = true; for (const it of this.gone) if (it.wait > 0) it.wait -= dt; else it.t += dt / LAST[it.style]; this.gone = this.gone.filter((it) => it.t < 1); }
-    if (this.pulses.length) { busy = true; for (const p of this.pulses) p.t += dt / p.last; this.pulses = this.pulses.filter((p) => p.t < 1); }
     if (this.acts.size) { busy = true; for (const [k, a] of this.acts) { a.t += dt / ACTS[a.act].last; if (a.t >= 1) this.acts.delete(k); } }
     if (this.ringT < 1) { busy = true; this.ringT = Math.min(1, this.ringT + dt / 0.22); }
     this.walk(dt); if (this.walker.t < 1 || this.trail.length) busy = true;
@@ -343,7 +348,7 @@ export class HillScene {
     for (let i = 0; i < 12; i++) { const gap = this.goal[i] - this.lit[i]; if (Math.abs(gap) > 0.004) { this.lit[i] += gap * (1 - Math.exp(-dt * 5)); this.lively = true; } if (this.flash[i] > 0.01) { this.flash[i] *= Math.exp(-dt * 4.2); this.lively = true; } else this.flash[i] = 0; }
     if (this.dayT < 1) { this.dayT = Math.min(1, this.dayT + dt / 2); const e = ease(this.dayT), to = days[this.to]; for (let i = 0; i < this.day.length; i++) this.day[i] = mix(this.was[i], to[i], e); this.lively = true; }
     if (this.pushT < 1.1) { this.pushT += dt; this.lively = true; }
-    this.vfx.step(dt); if (this.vfx.busy()) this.lively = true;
+    if (this.fx) { this.fx.step(dt); if (this.fx.busy()) this.lively = true; }
     if (busy) this.dirty = true;
     this.view.step(this.calm ? 9 : dt); this.frame();
   }
@@ -351,9 +356,9 @@ export class HillScene {
     const [x, y, z] = it.at;
     if (k.startsWith('dragon')) {
       const c = +k[6], i = +k[7]; this.lift(c, i, 1.1); this.play(k, 'land'); this.onLand?.('dragon');
-      this.burst('landing', [x, y + 0.04, z], { color: tints[c], size: it.size }); this.burst('dust', [x, y + 0.08, z + 0.2], { color: tints[c] }); this.ring([x, y + 0.04, z], 3.0, tints[c]);
-    } else if (/^(egg|campegg)/.test(k)) { this.onLand?.('egg'); this.burst('egg', [x, y + 0.12, z]); if (k.startsWith('egg')) this.play(`dragon${k.slice(3, 5)}:`, 'happy'); }
-    else if (k.startsWith('store')) { this.onLand?.('thing'); this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[+k.split(':')[1]], [x, y + 0.1, z]); }
+      this.burst('landing', [x, y + 0.04, z], { color: [Math.min(1, it.paint[0][0] * 1.12), it.paint[0][1] * 0.86, it.paint[0][2]], size: 0.86 });
+    } else if (/^(egg|campegg)/.test(k)) { this.onLand?.('egg'); this.burst('egg', [x, y, z], { size: 0.8 }); if (k.startsWith('egg')) this.play(`dragon${k.slice(3, 5)}:`, 'happy'); }
+    else if (k.startsWith('store')) { this.onLand?.('thing'); this.burst((['meat', 'gold', 'crystal', 'milk'] as const)[+k.split(':')[1]], [x, y + 0.1, z], { n: 1, size: 0.6 }); }
     else if (k.startsWith('under')) this.onLand?.('thing');
   }
   private walk(dt: number) {
@@ -379,7 +384,6 @@ export class HillScene {
     for (const [k, it] of this.items) this.pose(k, it);
     for (const it of this.gone) { const t = clamp(it.t); if (it.style === 'crumble') this.put(it.mesh).add(...it.at, it.size, it.yaw, 1 - ease(clamp((t - 0.62) / 0.38)) * 0.999, it.seed, 0, it.paint, 0, 0, 0, 0, 1, 0, Math.max(t, 0.001)); else this.put(it.mesh).add(...it.at, it.size, it.yaw, 1 - t, it.seed, it.shine, it.paint); }
     for (const p of this.rings) this.put('ring').add(p[0], p[1] + 0.035, p[2], 2.2, 0, 0.98 * ease(this.ringT), 0, 0, gilt);
-    for (const p of this.pulses) this.put('pulse').add(...p.at, p.size, 0, 1 - (1 - p.t) ** 2, 0, 0, [p.tint, p.tint, p.tint]);
     if (this.opts.bare) return;
     const w = this.walker, t = w.t, n = Math.max(1, Math.round(w.last * 6)), step = t < 1 ? Math.abs(Math.sin(t * Math.PI * n)) : 0, x = mix(w.from[0], w.to[0], t), y = mix(w.from[1], w.to[1], t), z = mix(w.from[2], w.to[2], t);
     this.put('explorer').add(x, y + step * 0.07, z, 1.08, t < 1 ? w.face * 0.8 : 0, 1, 3, 0, w.paint, 0, 0, 3, calm, 1 + 0.05 * (step - 0.5) * (t < 1 ? 1 : 0)); this.shade(x, y + 0.03, z, 0.72, 0.62);
@@ -430,6 +434,7 @@ export class HillScene {
     const moved = this.vp.some((v, i) => v !== this.drawn[i]), awake = this.dirty || this.lively || moved;
     // Sixty times a second while something happens or a finger turns the hill, thirty at rest. Calm and still: once in a while, in case the screen lost it.
     if (!awake && this.since < (this.calm ? 0.5 : 1 / 32)) return;
+    if (this.frames++ === 2) void this.vfx;
     this.since = 0; this.lively = false; this.drawn.set(this.vp); this.spent.calls = this.spent.triangles = 0;
     if (this.dirty) this.gather();
     if (this.post && !this.bloom) this.bloom = new Bloom(gl);
@@ -446,7 +451,7 @@ export class HillScene {
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.batch(this.ground, 'land', 1); gl.disable(gl.BLEND);
     this.use(this.figure);
     for (const name of Object.keys(this.rows) as Name[]) if (!(name in flats) && name !== 'hill' && name !== 'land' && name !== 'fall') this.batch(this.figure, name, plants[name] ?? 0);
-    this.vfx.solid(cam);
+    this.fx?.solid(cam);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
     this.use(this.flat); this.flat.set('3f', 'uRight', ...this.look.right); this.flat.set('3f', 'uUp', ...this.look.up);
     this.batch(this.flat, 'shadow', flats.shadow); this.batch(this.flat, 'sign', flats.sign);
@@ -454,13 +459,12 @@ export class HillScene {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, this.bloom?.ok && this.post ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
     this.batch(this.flat, 'ring', flats.ring); this.batch(this.flat, 'flame', flats.flame);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.batch(this.flat, 'pool', flats.pool); this.batch(this.flat, 'fall', 9);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); this.batch(this.flat, 'pulse', flats.pulse);
     this.use(this.air); this.air.set('3f', 'uAir', 1 - this.project([0, -0.2, 5.6]).v, 1, this.w / this.h);
     gl.disable(gl.DEPTH_TEST); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.screen(this.air);
     gl.bindVertexArray(null);
     const glowing = this.post && this.bloom?.take(this.w, this.h);
-    if (glowing) { this.vfx.draw(cam, true); this.bloom!.soften(); this.spent.calls += 8; }
-    gl.enable(gl.DEPTH_TEST); this.vfx.draw(cam, false);
+    if (glowing) { this.fx?.draw(cam, true); this.bloom!.soften(); this.spent.calls += 8; }
+    gl.enable(gl.DEPTH_TEST); this.fx?.draw(cam, false);
     if (glowing) this.bloom!.lay(mix(0.85, 1.25, power));
     gl.depthMask(true); gl.disable(gl.BLEND); this.dirty = false;
     this.end();
@@ -482,7 +486,7 @@ export class HillScene {
   /** Give everything back to the GPU. Nothing is drawn after this. */
   dispose() {
     if (this.dead) return;
-    const gl = this.gl; this.dead = true; this.bloom?.dispose(); (this.vfx as { dispose?: () => void }).dispose?.();
+    const gl = this.gl; this.dead = true; this.bloom?.dispose(); this.fx?.dispose();
     for (const m of Object.values(this.mesh)) { gl.deleteVertexArray(m.vao); for (const b of m.buffers) gl.deleteBuffer(b); }
     this.mesh = {}; for (const t of [this.tex, this.grain]) gl.deleteTexture(t);
     for (const p of [this.figure, this.ground, this.flat, this.sky, this.air]) if (p) gl.deleteProgram(p.p);

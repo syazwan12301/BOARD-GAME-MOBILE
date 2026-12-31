@@ -261,9 +261,6 @@ void main() {
     float in_ = smoothstep(0.90, 0.3, r) * 0.10 + smoothstep(0.35, 0.0, abs(r - 0.90)) * 0.30 * step(r, 1.0);
     float al = max(max(band, thin * 0.7), in_) * vPose.y; outColor = vec4(mix(vBody, vBelly, band), al); return;
   }
-  if (uKind < 5.5) {                       // a ring of light running outwards, once
-    float t = vPose.y, ring = smoothstep(0.16, 0.0, abs(r - (0.15 + 0.8 * t))) * (1.0 - t); outColor = vec4(vBody * ring * 1.4, 0.0); return;
-  }
   if (uKind < 6.5) {                       // fire, painted in three flat tongues
     vec2 q = vec2(vObj.x * 2.0, vObj.z + 0.5); float t = uTime * 1.6 + vPose.z, n = noise(vec3(q.x * 2.2, q.y * 2.6 - t, vPose.z)) - 0.5;
     float d = abs(q.x + n * 0.75 * q.y) / max(0.02, 0.62 * pow(1.0 - q.y, 0.85) * smoothstep(-0.06, 0.18, q.y)) + max(0.0, n) * 0.5;

@@ -28,7 +28,7 @@ test('nothing but the hill is below the floor, and a dragon fits its space', () 
   for (const [name, m] of Object.entries(meshes)) {
     if (name === 'hill') continue;
     const { v } = open(m);
-    for (let k = 0; k < v.length; k += 8) { assert.ok(v[k + 1] >= 0, `${name}: y ${v[k + 1]}`); if (dragons.includes(name)) assert.ok(Math.abs(v[k] / 32767) * 16 < 1.15, `${name}: too wide`); }
+    for (let k = 0; k < v.length; k += 8) { assert.ok(v[k + 1] >= 0, `${name}: y ${v[k + 1]}`); if (dragons.includes(name)) assert.ok(Math.abs(v[k] / 32767) * 16 < 0.99, `${name}: too wide`); }
   }
 });
 test('figures have a head, eyes that blink, a jaw and their own hinges', () => {

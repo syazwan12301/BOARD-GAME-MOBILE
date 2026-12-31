@@ -108,7 +108,7 @@ export default function Play() {
       }
       return out;
     }
-    return waysOn(state, path).map((w) => ({ id: `w${w.at.x},${w.at.y},${w.at.z}`, at: w.at, kind: w.join ? 'join' : 'step', label: `Arch to column ${w.at.x / SPAN + 1}, row ${w.at.z / SPAN + 1}, level ${w.at.y}${w.join ? ', joins the tower' : ''}`, onPress: () => step(w.path) }));
+    return waysOn(state, path).map((w) => ({ id: `w${w.at.x},${w.at.y},${w.at.z}`, at: w.at, kind: w.join ? 'join' : 'step', label: `Arch to column ${w.at.x / SPAN + 1}, row ${w.at.z / SPAN + 1}, level ${w.at.y}${w.join ? ', joins the palace' : ''}`, onPress: () => step(w.path) }));
   }, [browsing, person, building, stuck, state, path, save]);
 
   /** Lift or lower the last bridge to the next level that works. */
@@ -131,7 +131,7 @@ export default function Play() {
     ? person && state.phase === 'lotong' ? 'Gold calls Lotong. Seat him on an arch end to block it, or let him be.' : person ? '' : state.phase === 'build' && !news ? `${crew[state.turn].name} is thinking.` : news
     : stuck ? 'Nothing fits this turn. Take your delivery and wait.'
     : !path ? 'Pick a hole to start from. Its ground decides which cards you can take.'
-    : !path.steps.length ? 'Now an arch. Yellow paws land on the palace.'
+    : !path.steps.length ? markers.some((m) => m.kind === 'join') ? 'Now an arch. A yellow paw lands on the palace.' : 'Now an arch. Climb on until one lands on the palace.'
     : ready ? `${credits} ${credits === 1 ? 'arch' : 'arches'}, joined to the palace. Climb on, or finish it.`
     : draft?.fault === 'loose' ? 'Not joined yet. Land on the palace, or lift this arch.'
     : draft?.fault === 'hand' ? 'You do not have the pieces for that.'
@@ -146,7 +146,7 @@ export default function Play() {
   return (
     <View style={[styles.page, { paddingTop: inset.top + 4, paddingBottom: inset.bottom + 8 }]}>
       <View style={[styles.header, { width: w - pad * 2 }]}>
-        <PawButton icon="back" label="Leave game" onPress={() => router.back()} />
+        <PawButton icon="back" label="Leave game" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <View style={styles.crew}>
           {state.players.map((_, i) => {
             const on = i === state.turn && !over;

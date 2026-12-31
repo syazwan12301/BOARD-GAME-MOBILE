@@ -45,7 +45,7 @@ export default function Setup() {
     <View style={{ flex: 1, backgroundColor: PEACH }}>
       <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top + 4 }]} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
-          <PawButton icon="back" label="Back" onPress={() => router.back()} />
+          <PawButton icon="back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <Wobble text="New palace" size={40} c={color.paper} shade={color.pandan} style={{ flex: 1 }} />
         </View>
         <Bubble at={0.14} style={{ marginTop: 14 }}><Txt v="heading" style={{ textAlign: 'center' }}>{seated < 2 ? 'I need someone to build with.' : 'Who is building? Tap a cat.'}</Txt></Bubble>

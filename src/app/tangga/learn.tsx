@@ -16,13 +16,13 @@ import { color } from '../../theme';
 
 const FAINT = '#86BACB'; // paw prints still to come
 const pages: { title: string; body: string; note?: string; coat: CoatName }[] = [
-  { coat: 'oyen', title: 'Pick a spot', body: 'Start your staircase in any empty hole. It must join the tower. The ground is light green, dark green or gold, and that colour matters later.' },
+  { coat: 'oyen', title: 'Pick a spot', body: 'Start your staircase in any empty hole. It must join the palace. The ground is light green, dark green or gold, and that colour matters later.' },
   { coat: 'tompok', title: 'Build an arch', body: 'An arch covers 4 squares, with a foot at each end. Prop its feet on blocks. A tall block counts as 3. Never stand anything on its middle.' },
   { coat: 'putih', title: 'Climb higher', body: 'Each arch sits higher than the last. Turn corners, but never loop back. Top your last arch with a sprout the colour of the ground you started on.' },
   { coat: 'kelabu', title: 'Go shopping', body: 'Earn 1 credit per arch, plus 1 if your sprout alone is the highest of its colour. Buy cards of that colour or any-colour cards, one per pile. Unspent credits vanish.' },
-  { coat: 'belang', title: 'Fill your shelf', body: 'Each turn your shelf brings 2 blocks and 1 arch. Any-colour cards give goods once, most coloured cards bring more every turn. Cards go in 4 piles: a covered card stops delivering, but its bananas still count.' },
-  { coat: 'siam', title: 'Feasts and Lotong', body: 'One unbroken stack of 5 blocks earns a feast card, worth 4 bananas. A tall block counts as 3, arches never count. After a gold sprout you may move Lotong to a free arch end. He blocks it, and is worth 2 while he is your guest.' },
-  { coat: 'oyen', title: 'Win the tower', body: 'When goods run short, finish the round. Most bananas wins, and Lotong’s host wins a tie.', note: 'Optional guests: the butterfly sits on the highest sprout, worth 2. The frog lends a tall block to use this turn, then costs 3 while he is yours.' },
+  { coat: 'belang', title: 'Fill your shelf', body: 'Each turn your shelf brings 2 blocks and 1 arch. Any-colour cards give goods once, coloured cards bring more every turn. New cards fill free places first. After that a covered card stops delivering, but its bananas still count.' },
+  { coat: 'siam', title: 'Bonus and Lotong', body: 'One unbroken stack of 5 blocks earns a bonus card, worth 4 bananas. A tall block counts as 3, arches never count. After a gold sprout you may move Lotong to a free arch end. He blocks it, and is worth 2 while he is your guest.' },
+  { coat: 'oyen', title: 'Most bananas wins', body: 'When the tray runs short, finish the round. Most bananas wins, and Lotong’s host wins a tie.', note: 'Optional guests: the butterfly sits on the highest sprout, worth 2. The frog lends a tall block to use this turn, then costs 3 while he is yours.' },
 ];
 
 /** How to play, told by seven cats. Swipe, or use the fish and the cat. */

@@ -163,10 +163,6 @@ const Badge = ({ x, y, n, r = 9 }: { x: number; y: number; n: string | number; r
   <G><Circle cx={x} cy={y} r={r} fill={color.ink} /><Num x={x} y={y} s={r * 1.45} c={color.paper}>{n}</Num></G>
 );
 const Put = ({ x, y, k = 1, turn = 0, children }: { x: number; y: number; k?: number; turn?: number; children: ReactNode }) => <G transform={`translate(${x} ${y}) rotate(${turn}) scale(${k})`}>{children}</G>;
-const PAW = 'M0-1.500c3 0 4 2.200 5.200 3.800 1.900 2.600 1.500 6.700-2.200 6.700-1.500 0-1.900-.6-3-.6s-1.500.6-3 .6c-3.700 0-4.100-4.100-2.200-6.700C-4 .7-3-1.500 0-1.500Z';
-const Paw = ({ x, y, k = 1, c = color.pandan }: { x: number; y: number; k?: number; c?: string }) => (
-  <Put x={x} y={y} k={k}><G fill={c}><Path d={PAW} /><Ellipse cx={-7.200} cy={-1} rx={2.300} ry={2.900} /><Ellipse cx={-2.800} cy={-6} rx={2.500} ry={3.200} /><Ellipse cx={2.800} cy={-6} rx={2.500} ry={3.200} /><Ellipse cx={7.200} cy={-1} rx={2.300} ry={2.900} /></G></Put>
-);
 
 /* ---------- The animals ---------- */
 /** Lotong, a dusky leaf monkey: spectacles, a pale mouth, a quiff. Sits with his feet at 0,0. */
@@ -329,8 +325,7 @@ const Shelf = () => (
     <OrderCard x={78} y={40} t={1} cost={3} points={3} once="either" />
     <OrderCard x={78} y={63} t={0} cost={4} points={5} each="bridge" />
     <OrderCard x={140} y={63} t={2} cost={3} points={3} once="either" each="block" />
-    <Rect x={203} y={72} width={52} height={62} rx={9} fill="none" stroke={color.boxLip} strokeWidth={2.500} strokeDasharray="6 6" />
-    <Paw x={229} y={102} k={1.300} c={color.boxLip} />
+    <OrderCard x={202} y={63} t={null} cost={2} points={2} once="either" />
     <Path d="M10 136H262V158a12 12 0 0 1-12 12H22a12 12 0 0 1-12-12Z" fill={color.box} />
     <Rect x={4} y={132} width={264} height={12} rx={6} fill={color.boxLip} />
     <Rect x={78} y={147} width={116} height={20} rx={10} fill="#DDF0DF" />
@@ -381,11 +376,11 @@ const Win = () => (
 
 /** In page order. `label` is what a screen reader says for the picture. */
 export const figures: { Art: () => ReactNode; label: string }[] = [
-  { Art: Start, label: 'A cat reaches for a hole in light green ground, where a new staircase starts. The far end of its arch rests on the tower.' },
+  { Art: Start, label: 'A cat reaches for a hole in light green ground, where a new staircase starts. The far end of its arch rests on the palace.' },
   { Art: Bridge, label: 'An arch four squares long, one foot on a tall block and the other on three blocks. A block over its middle is crossed out.' },
   { Art: Climb, label: 'Three arches, each higher than the last, turning two corners from light green ground up to a light green sprout.' },
   { Art: Credits, label: 'Two arches and the highest dark green sprout earn three credits. They buy one dark green card for three, or two any-colour cards for one and two.' },
-  { Art: Shelf, label: 'A cardboard shelf with four piles that brings two blocks and an arch every turn. In the second pile a light green card covers a dark green one, whose three bananas still show. The light green and gold cards deliver every turn. The fourth pile is empty.' },
-  { Art: Feast, label: 'A stack of five blocks beside a feast card worth four bananas. Lotong the monkey sits on the free end of an arch, across from a gold sprout, worth two bananas.' },
+  { Art: Shelf, label: 'A cardboard shelf with a card in all four places that brings two blocks and an arch every turn. In the second place a light green card covers a dark green one, whose three bananas still show. The light green and gold cards deliver every turn.' },
+  { Art: Feast, label: 'A stack of five blocks beside a bonus card worth four bananas. Lotong the monkey sits on the free end of an arch, across from a gold sprout, worth two bananas.' },
   { Art: Win, label: 'Two equal bowls of bananas, with Lotong and a crown at the winning one. Below, a butterfly over the highest sprout gives two, and a frog with a tall block costs three.' },
 ];

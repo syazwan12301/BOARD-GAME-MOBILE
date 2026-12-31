@@ -150,7 +150,8 @@ export class TowerScene {
     this.dist += (need - this.dist) * ease;
     this.aim = this.aim.map((v, i) => v + (want[i] - v) * ease) as V3;
     this.eye = this.aim.map((v, i) => v - this.fwd[i] * this.dist) as V3;
-    const n = 2, far = 160, { eye, right: R, up: U, fwd: F } = this;
+    // Tall screens push the camera a long way back, so the depth range travels with it.
+    const n = Math.max(2, this.dist - 45), far = this.dist + 45, { eye, right: R, up: U, fwd: F } = this;
     const view = [R[0], U[0], -F[0], 0, R[1], U[1], -F[1], 0, R[2], U[2], -F[2], 0, -dot(R, eye), -dot(U, eye), dot(F, eye), 1];
     const proj = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += proj[k * 4 + j] * view[i * 4 + k]; this.vp[i * 4 + j] = s; }

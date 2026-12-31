@@ -13,6 +13,8 @@ export type Scene = { resize(w: number, h: number): void; step(dt: number): void
 type Props<T extends Scene> = {
   bg: string; make: (gl: GL) => T; onReady: (scene: T) => void;
   onFrame?: (scene: T) => void;
+  /** Below 1, the picture is drawn that much smaller each way and stretched, to save memory on large screens. */
+  scale?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -20,7 +22,7 @@ type Props<T extends Scene> = {
 const SAMPLES = PixelRatio.get() >= 3 ? 2 : 4;
 
 /** Hosts a 3D scene and drives it every frame while its screen is in front. */
-export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }: Props<T>) {
+export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, scale = 1, style }: Props<T>) {
   const focused = useIsFocused();
   const scene = useRef<T | null>(null);
   const gl = useRef<GL | null>(null);
@@ -80,7 +82,7 @@ export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }
     <Animated.View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">
       {failed
         ? <Txt style={{ margin: 24 }}>The 3D table could not start on this device. Restart the app to try again.</Txt>
-        : <Animated.View style={[StyleSheet.absoluteFill, appear]}><GLView style={DEBUG ? styles.tiny : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : SAMPLES} onContextCreate={create} /></Animated.View>}
+        : <Animated.View style={[StyleSheet.absoluteFill, appear]}><GLView style={DEBUG ? styles.tiny : scale < 1 ? [styles.tiny, { width: `${scale * 100}%`, height: `${scale * 100}%`, transform: [{ scale: 1 / scale }] }] : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : SAMPLES} onContextCreate={create} /></Animated.View>}
       {DEBUG && <Txt v="label" style={{ position: 'absolute', left: 8, right: 8, top: 0, fontSize: 12 }}>{report}</Txt>}
     </Animated.View>
   );

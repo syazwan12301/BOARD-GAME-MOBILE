@@ -88,7 +88,7 @@ void hand() { vObj = aPos.xyz * 16.0; vAo = aPos.w; vPaint = aNor.w; vPose = iPo
 `;
 export const figureVert = place + rigGlsl + /* glsl */ `
 /** The middles of the six stones that seal a cave, in props.json. */
-const vec3 LUMP[6] = vec3[6](vec3(-0.56, 0.28, 0.10), vec3(0.55, 0.30, 0.08), vec3(0.0, 0.24, 0.16), vec3(-0.46, 0.80, -0.06), vec3(0.47, 0.78, -0.06), vec3(0.02, 0.86, 0.0));
+const vec3 LUMP[6] = vec3[6](vec3(-0.56, 0.20, 0.06), vec3(0.55, 0.22, 0.05), vec3(0.0, 0.17, 0.10), vec3(-0.44, 0.58, -0.05), vec3(0.45, 0.56, -0.05), vec3(0.02, 0.62, -0.02));
 void main() {
   hand();
   vec3 p = vObj, n = aNor.xyz;
@@ -162,7 +162,7 @@ void main() {
       gloss = 0.16; tight = 9.0;
     }
     else if (w < 0.72) { base = mix(trim * 0.70, mix(trim, pale, 0.30), smoothstep(0.35, 1.25, vObj.y) * 0.7); gloss = 0.22; tight = 12.0; }
-    else if (w < 0.775) { base = mix(vec3(0.42, 0.11, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.35, -0.55, N.y)); if (vBody.r > 0.72 && vBody.b < 0.45) base = vBody.g > 0.5 ? mix(vec3(0.22, 0.010, 0.020), vec3(0.95, 0.16, 0.07), smoothstep(0.35, -0.55, N.y)) : mix(vec3(0.50, 0.17, 0.02), vec3(1.0, 0.78, 0.22), smoothstep(0.35, -0.55, N.y)); eye = 1.0; }
+    else if (w < 0.775) { base = mix(vec3(0.42, 0.11, 0.015), vec3(1.0, 0.58, 0.10), smoothstep(0.35, -0.55, N.y)); if (vBody.r > 0.72 && vBody.b < 0.45) base = vBody.g > 0.5 ? mix(vec3(0.20, 0.045, 0.012), vec3(0.85, 0.36, 0.07), smoothstep(0.35, -0.55, N.y)) : mix(vec3(0.50, 0.17, 0.02), vec3(1.0, 0.78, 0.22), smoothstep(0.35, -0.55, N.y)); eye = 1.0; }
     else if (w < 0.81) { base = vec3(0.010, 0.007, 0.016); eye = 1.0; }
     else if (w < 0.835) { base = vec3(0.060, 0.014, 0.026); gloss = 0.0; }
     else if (w < 0.87) { base = vec3(0.62, 0.10, 0.13); gloss = 0.45; tight = 30.0; }
@@ -172,7 +172,7 @@ void main() {
     base *= mix(0.94, 1.05, b.x);
   } else {
     if (w < 0.56) base = mix(vBody, vBelly, smoothstep(0.04, 0.42, w)); else if (w < 0.72) base = mix(vTrim, vBody, 0.18 * g.x); else if (w < 0.87) base = vec3(0.10, 0.075, 0.12); else base = vPose.w > 0.0 ? vBelly : vec3(0.99, 0.97, 0.93);
-    if (uBeast > 1.5 && w < 0.56) base = mix(vBody, vBelly, 0.18 + 0.42 * b.x + 0.16 * fract(floor(w / 0.08) * 0.618)) * mix(0.80, 1.0, smoothstep(0.35, 0.65, noise(vObj * vec3(2.0, 7.0, 2.0))));
+    if (uBeast > 1.5 && w < 0.56) base = mix(vBody, vBelly, 0.06 + 0.22 * b.x + 0.12 * fract(floor(w / 0.08) * 0.618)) * mix(0.80, 1.0, smoothstep(0.35, 0.65, noise(vObj * vec3(2.0, 7.0, 2.0))));
     base = lin(base); base *= mix(0.86, 1.10, b.x * 0.8 + g.x * 0.2);
   }
   float lit = smoothstep(-0.10, 0.62, k + (b.y - 0.5) * mix(0.18, 0.05, beast)) * mix(0.55, 1.0, ao);
@@ -194,10 +194,10 @@ void main() {
   if (beast > 0.5 && w > 0.97) { c = vec3(1.0, 0.56, 0.18) * 2.4 * flicker(vPose.z); glow = 0.9; }
   if (uBeast > 1.5 && w < 0.56) {
     // The door of a sealed cave: three claw marks that still glow in the cave's colour.
-    vec2 q = vec2(vObj.x + vObj.y * 0.28 - 0.16, vObj.y - 0.56); float line = 9.0;
-    for (int i = -1; i <= 1; i++) { float dx = q.x - float(i) * 0.21 - 0.05 * sin(q.y * 4.0), l = 0.34 - 0.07 * abs(float(i)); line = min(line, abs(dx) / (0.045 * sqrt(max(1.0 - q.y * q.y / (l * l), 0.0001)))); }
+    vec2 q = vec2(vObj.x + vObj.y * 0.28 - 0.16, vObj.y - 0.42); float line = 9.0;
+    for (int i = -1; i <= 1; i++) { float dx = q.x - float(i) * 0.17 - 0.05 * sin(q.y * 4.0), l = 0.25 - 0.05 * abs(float(i)); line = min(line, abs(dx) / (0.045 * sqrt(max(1.0 - q.y * q.y / (l * l), 0.0001)))); }
     float mark = smoothstep(1.15, 0.75, line) * smoothstep(0.15, 0.45, vNor.z), halo = smoothstep(4.5, 0.9, line) * smoothstep(0.15, 0.45, vNor.z);
-    c = mix(c, tintOf(vRow) * (0.9 + 0.7 * POWER.y), mark); c += tintOf(vRow) * halo * 0.10; glow = max(glow, mark * 0.45);
+    c = mix(c, tintOf(vRow) * (0.45 + 0.35 * POWER.y), mark); c += tintOf(vRow) * halo * 0.05; glow = max(glow, mark * 0.15);
   }
   if (vPose.w > 0.0) {
     float on = w > 0.87 ? min(vPose.w, 1.0) * 2.6 : max(0.0, vPose.w - 1.0) * (0.35 + 1.3 * smoothstep(0.05, 0.5, w)) * (0.55 + 0.45 * face);
@@ -284,8 +284,8 @@ void main() {
   if (uKind < 2.5) {                       // a sign: always easy to read, whatever the hour
     vec2 uv = vObj.xz + 0.5; vec4 s = texture(uSigns, vec2((vPose.w + clamp(uv.x, 0.01, 0.99)) / 8.0, uv.y));
     // Each lies on its own pale disc, so it is as clear at night as by day. What gives nothing yet is dimmer, never unreadable.
-    float disc = smoothstep(0.50, 0.45, length(uv - 0.5)); vec3 ink = s.rgb / max(s.a, 0.001); ink *= mix(1.0, 0.86, smoothstep(0.5, 0.9, dot(ink, vec3(0.33))));
-    outColor = vec4(mix(mix(vec3(0.62, 0.56, 0.66), vec3(0.98, 0.93, 0.82), smoothstep(0.65, 0.95, vPose.y)), ink, s.a * mix(0.85, 1.0, vPose.y)), max(s.a, disc) * smoothstep(0.0, 0.5, vPose.y)); if (outColor.a < 0.02) discard; return;
+    float disc = smoothstep(0.50, 0.45, length(uv - 0.5)); vec3 ink = s.rgb / max(s.a, 0.001); float lum = dot(ink, vec3(0.3, 0.59, 0.11)); ink = max(mix(vec3(lum), ink, 1.25), 0.0) * mix(0.80, 0.95, smoothstep(0.4, 0.9, lum));
+    outColor = vec4(mix(mix(vec3(0.80, 0.75, 0.80), vec3(1.0, 0.97, 0.88), smoothstep(0.65, 0.95, vPose.y)), ink, s.a), max(s.a, disc) * smoothstep(0.0, 0.5, vPose.y)); if (outColor.a < 0.02) discard; return;
   }
   if (uKind < 3.5) { float n = 0.12 * (noise(vWorld * 5.0) - 0.5); outColor = vec4(FOG * 0.05 + vec3(0.02, 0.008, 0.03), vPose.y * smoothstep(1.0, 0.12, r + n)); return; }
   if (uKind < 4.5) {                       // the ring round a space that may be chosen: a hand-drawn gilt line and a soft light inside

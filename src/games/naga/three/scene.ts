@@ -126,7 +126,7 @@ export class HillScene {
   /** Reduce Motion: things fade in place, the light still changes, nothing travels. */
   calm = false;
   /** Set to false to draw without bloom. */
-  post = true;
+  post = true; private covered = 0;
   private fx?: Vfx; private mood: Ambient = { round: 0, caves: [] }; private frames = 0;
   /** Draw calls and triangles of the last frame, for keeping an eye on the budget. */
   readonly spent = { calls: 0, triangles: 0 };
@@ -283,7 +283,7 @@ export class HillScene {
     const out = new Map<string, Item>(), put = (id: string, it: Item, more: Partial<Item> = {}) => out.set(id, { ...it, ...more });
     k.rooms.forEach((row, c) => row.forEach((r, i) => {
       const [x, y, z] = spaceAt(c, i), id = `${c}${i}`;
-      if (r.cave === null) { put(`rock${id}`, still(heap[c], 'scree', [x, y - 0.02, z - 0.62], 0.98, 0, i * 3 + c), { shine: 0.34 }); return; }
+      if (r.cave === null) { put(`rock${id}`, still(heap[c], 'scree', [x, y - 0.02, z - 0.74], 0.98, 0, i * 3 + c), { shine: 0.12 }); return; }
       const look = looks[r.cave < 0 ? [1, 4, 0][c] : ((r.cave * 7) % 5)], leafy = look.mesh === 'fern', more = { shine: leafy ? 0 : 1.75, sway: leafy ? 1 : 0 };
       put(`grow${id}`, still(look.paint, look.mesh, [x - 0.86, y, z - 0.48], 0.86, i + c, i + c), more); put(`grew${id}`, still(look.paint, look.mesh, [x + 0.88, y, z - 0.54], 0.62, i * 2 + 1, i), more);
       if (r.dragon === null) return;
@@ -303,8 +303,8 @@ export class HillScene {
     // The path: what each stone gives as the explorer passes.
     [0, 1, 2].forEach((c) => [c, 3, c, 4, [5, 6, 4][c]].forEach((sign, i) => {
       const [x, y, z] = stoneAt(c, i), on = i === 0 || k.rooms[c][i - 1].dragon !== null;
-      put(`stone${c}${i}`, still(on ? stone : dull, 'puck', [x, y - 0.03, z], 1.72));
-      put(`sign${c}${i}`, still(stone, 'sign', [x, y + 0.13, z], 0.5), { shine: sign, solid: on ? 1 : 0.62 });
+      put(`stone${c}${i}`, still(on ? stone : dull, 'puck', [x, y - 0.03, z], 2.1));
+      put(`sign${c}${i}`, still(stone, 'sign', [x, y + 0.16, z], 0.68), { shine: sign, solid: on ? 1 : 0.62 });
     }));
     return out;
   }
@@ -323,6 +323,8 @@ export class HillScene {
     let all = 0, p = this.walker.to; for (const q of this.trail) { all += Math.hypot(q[0] - p[0], q[2] - p[2]); p = q; }
     this.pace = Math.max(STRIDE, all / 1.2);
   }
+  /** How much of the height, top and bottom together, lies under other things. The hill is then kept in what is left. */
+  cover(part: number) { const c = clamp(part, 0, 0.7); if (c === this.covered) return; this.covered = c; const { w, h } = this; this.w = 0; this.resize(w, h); }
   resize(w: number, h: number) {
     if (!w || !h || (w === this.w && h === this.h)) return;
     this.w = w; this.h = h; this.dirty = true;
@@ -337,7 +339,7 @@ export class HillScene {
     const lo = Math.min(...box.map((p) => dot(p, at.up))), hi = Math.max(...box.map((p) => dot(p, at.up))), aim = (lo + hi) / 2;
     // A large dragon draws the eye in by three hundredths, quickly, and lets go slowly.
     const p = this.pushT, push = p >= 1.1 ? 0 : 0.03 * (p < 0.18 ? ease(p / 0.18) : 1 - ease((p - 0.18) / 0.92));
-    const mid: V3 = [at.up[0] * aim, at.up[1] * aim, at.up[2] * aim], back_ = reach(box, mid, at, this.tan) * 1.01, d = back_ / (v.zoom * (1 + push)), { fwd } = this.look;
+    const mid: V3 = [at.up[0] * aim, at.up[1] * aim, at.up[2] * aim], back_ = reach(box, mid, at, [this.tan[0], this.tan[1] * (1 - this.covered)]) * 1.01, d = back_ / (v.zoom * (1 + push)), { fwd } = this.look;
     this.eye = [mid[0] + v.x - fwd[0] * d, mid[1] - fwd[1] * d, mid[2] + v.z - fwd[2] * d];
     viewProjection(this.vp, this.eye, this.look, this.tan, Math.max(1, d - 18), d + 20);
   }
@@ -424,8 +426,8 @@ export class HillScene {
     const high = clamp(1 - (y - it.at[1]) / 1.6);
     this.put(it.mesh).add(x, y, z, size, it.yaw, solid, it.seed, it.shine, it.paint, act, along, it.seed * 0.37 + (it.alive ? it.at[0] * 1.3 + it.at[1] * 2.9 + 20 : 0), (it.alive ? 1 : it.sway) * calm, squash, flash);
     if (it.alive) this.shade(x, it.at[1] + 0.03, z, 1.75 * it.size * mix(0.7, 1, high), 0.74 * high * clamp(t * 3));
-    else if (it.mesh === 'scree') this.shade(x, it.at[1] + 0.055, z + 0.30, 1.9, 0.62);
-    else if (it.mesh === 'puck' && k.startsWith('stone')) this.shade(x, y + 0.045, z + 0.02, 0.78, 0.55 * solid);
+    else if (it.mesh === 'scree') this.shade(x, it.at[1] + 0.055, z + 0.24, 1.8, 0.4);
+    else if (it.mesh === 'puck' && k.startsWith('stone')) this.shade(x, y + 0.045, z + 0.02, 0.95, 0.55 * solid);
     else if (it.mesh === 'nest') this.shade(x, y + 0.02, z, 0.62, 0.5);
   }
   private shade(x: number, y: number, z: number, size: number, dark: number) {

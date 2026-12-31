@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coats, type CoatName } from '../../../components/cat/coats';
 import { HomeView } from '../../../components/HomeView';
 import { fadeIn } from '../../../components/motion';
@@ -16,6 +17,8 @@ import { night } from './night';
 /** A place on the hill to tap: a space, the camp nests, or the mouth of a cave with what the walk costs. */
 export type Mark = { id: string; at: { c: number; i: number } | 'nest' | { mouth: number }; eggs?: number; label: string; pick: Pick };
 const HIT = 60;
+/** The most dots the hill is drawn with. Every one is held about ten times over for smooth edges, depth and glow, so a tablet stops here. */
+const DOTS = 2.2e6;
 /** In a browser two fingers on the hill belong to the hill, not to the page. */
 const hands = Platform.OS === 'web' ? ({ touchAction: 'none' } as unknown as ViewStyle) : null;
 type V3 = [number, number, number];
@@ -33,7 +36,7 @@ function layOut(c: number[], spots: { id: string; wide: boolean; at: V3 }[], wid
 }
 
 /** One player's hill in 3D: drag to turn, pinch to zoom, two fingers to move. Spaces that can be chosen are ringed. */
-export function HillView({ width, height, hill, who, coat, marks, stand, onPick, onSettled }: { width: number; height: number; hill: Hill; who: number; coat: CoatName; marks: Mark[]; stand: { c: number; k: number } | null; onPick: (p: Pick) => void; onSettled?: () => void }) {
+export function HillView({ width, height, hill, who, coat, marks, stand, onPick, onSettled, under = 0 }: { /** Points at the top, and as many at the bottom, that lie under other things: the hill keeps clear of them. */ under?: number; width: number; height: number; hill: Hill; who: number; coat: CoatName; marks: Mark[]; stand: { c: number; k: number } | null; onPick: (p: Pick) => void; onSettled?: () => void }) {
   const [scene, setScene] = useState<HillScene | null>(null);
   const cam = useSharedValue<number[]>([]), still = useReducedMotion(), shown = useRef<{ hill: Hill; who: number } | null>(null), seen = useRef(new WeakSet<Hill>()), waiting = useRef(false), settled = useRef(onSettled);
   useEffect(() => { settled.current = onSettled; });
@@ -46,6 +49,7 @@ export function HillView({ width, height, hill, who, coat, marks, stand, onPick,
     if (waiting.current && s.settled()) { waiting.current = false; settled.current?.(); }
   }, [cam]);
   useEffect(() => { scene?.quiet(still); }, [scene, still]);
+  useEffect(() => { scene?.cover((2 * under) / height); }, [scene, under, height]);
   useEffect(() => {
     if (!scene) return;
     // A state that has been on this screen before is a move taken back: it is simply there again, and so is anyone else's hill.
@@ -56,12 +60,12 @@ export function HillView({ width, height, hill, who, coat, marks, stand, onPick,
   const c = stand?.c ?? -1, k = stand?.k ?? 0;
   useEffect(() => { scene?.stand(c < 0 ? null : { c, k }); }, [scene, who, c, k]);
   useEffect(() => { scene?.light(marks.filter((m) => m.at !== 'nest' && !('mouth' in m.at)).map((m) => { const a = m.at as { c: number; i: number }; return spaceAt(a.c, a.i); })); }, [scene, marks]);
-  const grip = useGrip(scene, width, height);
+  const grip = useGrip(scene, width, height), inset = useSafeAreaInsets(), dots = width * height * PixelRatio.get() ** 2;
   return (
     <View {...grip.bind} style={[{ width, height, overflow: 'hidden' }, hands]}>
-      <SceneView bg={night.sky} make={(gl) => new HillScene(gl, { bg: night.sky })} onReady={onReady} onFrame={onFrame} style={StyleSheet.absoluteFill} />
+      <SceneView bg={night.sky} make={(gl) => new HillScene(gl, { bg: night.sky })} onReady={onReady} onFrame={onFrame} scale={Math.min(1, Math.sqrt(DOTS / dots))} style={StyleSheet.absoluteFill} />
       {scene && marks.map((m) => <Spot key={m.id} m={m} laid={laid} height={height} onPress={() => onPick(m.pick)} />)}
-      {grip.moved && <HomeView onPress={grip.home} />}
+      {grip.moved && <HomeView onPress={grip.home} top={inset.top + 100} />}
     </View>
   );
 }

@@ -2,6 +2,7 @@ import { DX, DZ, FLOWERS_EACH, gridOf, MAPS, N, SPAN } from '../engine';
 import { axes, dot, onGround, onScreen, Orbit, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
 import type { Piece, Spot, Tower } from '../types';
+import { bytes } from '../../../three/bytes';
 import raw from './meshes.json';
 import { groundFrag, groundVert, pieceFrag, pieceVert } from './shaders';
 
@@ -23,7 +24,6 @@ const DROP = LEVEL * 0.6, SETTLE = 0.2, RUN = 1.8, REFIT = 1, HEADROOM = 2.6;
 const KIND: Record<MeshName, number> = { block: 0, tall: 0, bridge: 1, sprout: 2, fern: 2, lotong: 3, frog: 4, butterfly: 5, ball: 6, pot: 7 };
 const HOME = { lotong: [-7, -0.68, 15.1], butterfly: [0, 1.2, 15], frog: [5.6, -0.68, 15] } satisfies Record<string, V3>;
 const LEAF = ['sprout', 'fern', 'pot'] as const;
-const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
 const keyOf = (p: Piece) => `${p.k}${p.x},${p.y},${p.z},${p.d ?? ''}`;
 const ease = (t: number) => t * t * (3 - 2 * t);

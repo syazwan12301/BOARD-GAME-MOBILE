@@ -2,6 +2,7 @@ import { coats, dragons, kinds } from '../cards.ts';
 import type { Hill, Keeper } from '../types.ts';
 import { axes, dot, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
+import { bytes } from '../../../three/bytes';
 import raw from './meshes.json';
 import signs from './signs.json';
 import { frag, vert } from './shaders';
@@ -16,7 +17,6 @@ type Item = { mesh: Name; at: V3; size: number; yaw: number; paint: Paint; seed:
 
 const COL = 2.3, ROW = 3.3, RISE = 1.15, X0 = -3.45, Z0 = -3.3, FLOATS = 17, ARRIVE = 0.42, STRIDE = 3.4;
 export const ELEVATION = 0.86;
-const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const rgb = (hex: string): V3 => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as V3;
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** The middle of a space, on the ground. */
@@ -43,7 +43,7 @@ const still = (paint: Paint, mesh: Name, at: V3, size = 1, yaw = 0, seed = 0): I
 export class HillScene {
   yaw = 0; view: Orbit; reduceMotion = false;
   onLand?: (what: 'dragon' | 'egg' | 'thing') => void;
-  private gl: GL; private p: WebGLProgram; private set: (kind: Setter, name: string, ...v: unknown[]) => void; private mesh = {} as Record<Name, Mesh>; private tex: WebGLTexture;
+  private gl: GL; private p: WebGLProgram; private set: (kind: Setter, name: string, ...v: unknown[]) => void; private mesh: Partial<Record<Name, Mesh>> = {}; private tex: WebGLTexture;
   private items = new Map<string, Item>(); private lit: Item[] = []; private dirty = true; private idle = 0; private drawn = new Float32Array(16); private owner = -1;
   private walker = { from: campAt, to: campAt, t: 1, last: 1, paint: stone, face: 0 }; private trail: V3[] = []; private stood: { c: number; k: number } | null = null;
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private bg: V3; private elevation: number;
@@ -69,7 +69,6 @@ export class HillScene {
     const q = 32767 / 32; // half a unit each way
     const quad = new Int16Array([[-q, -q], [q, -q], [q, q], [-q, q]].flatMap(([x, z]) => [x, 0, z, 32767, 0, 32767, 0, 0]));
     this.load('quad', new Uint8Array(quad.buffer), new Uint8Array(new Uint16Array([0, 2, 1, 0, 3, 2]).buffer));
-    for (const [name, m] of Object.entries(raw) as [MeshName, { v: string; i: string }][]) this.load(name, bytes(m.v), bytes(m.i));
     gl.bindVertexArray(null);
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -78,7 +77,12 @@ export class HillScene {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
-  private load(name: Name, v: Uint8Array, idx: Uint8Array) {
+  /** Most games show a few of the dragons, so a figure is unpacked the first time it is drawn. */
+  private get(name: Name): Mesh {
+    const m = raw[name as MeshName];
+    return this.mesh[name] ?? this.load(name, bytes(m.v), bytes(m.i));
+  }
+  private load(name: Name, v: Uint8Array, idx: Uint8Array): Mesh {
     const gl = this.gl, vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -87,7 +91,7 @@ export class HillScene {
     const inst = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, inst);
     [4, 4, 3, 3, 3].reduce((off, size, i) => { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, size, gl.FLOAT, false, FLOATS * 4, off * 4); gl.vertexAttribDivisor(2 + i, 1); return off + size; }, 0);
-    this.mesh[name] = { vao, n: idx.length / 2, inst };
+    return (this.mesh[name] = { vao, n: idx.length / 2, inst });
   }
 
   /** Bring the hill in line with a player. Another player's hill is simply there; news on the same one arrives piece by piece. */
@@ -181,7 +185,7 @@ export class HillScene {
   }
   private batch(name: Name, rows: number[], kind: number) {
     if (!rows.length) return;
-    const gl = this.gl, m = this.mesh[name];
+    const gl = this.gl, m = this.get(name);
     gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rows), gl.DYNAMIC_DRAW);
     this.set('1f', 'uKind', kind); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, rows.length / FLOATS);
   }

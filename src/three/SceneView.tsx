@@ -1,7 +1,8 @@
 import { useIsFocused } from 'expo-router';
 import { GLView } from 'expo-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { PixelRatio, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Txt } from '../components/Txt';
 
 /** CI's simulator build prints what the GPU says over the scene. Never set in a real build. */
@@ -15,6 +16,9 @@ type Props<T extends Scene> = {
   style?: StyleProp<ViewStyle>;
 };
 
+/** Smooths edges. Dots on a 3x screen are so fine that two samples do, and take half the memory of four. */
+const SAMPLES = PixelRatio.get() >= 3 ? 2 : 4;
+
 /** Hosts a 3D scene and drives it every frame while its screen is in front. */
 export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }: Props<T>) {
   const focused = useIsFocused();
@@ -24,6 +28,7 @@ export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }
   useEffect(() => { frame.current = onFrame; });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const shown = useSharedValue(0), appear = useAnimatedStyle(() => ({ opacity: shown.value }));
   const [report, setReport] = useState('no context yet');
 
   const create = useCallback((ctx: unknown) => {
@@ -54,9 +59,11 @@ export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }
         frame.current?.(s);
         const t0 = Date.now();
         s.render();
+        if (!last) shown.set(withTiming(1, { duration: 180 }));
         // getError waits for the GPU, so a slow software renderer cannot fall minutes behind.
         if (DEBUG) {
           const err = g.getError(); frames++;
+          if (frames === 1) { const ms = Date.now() - t0; setReport((r) => `${r} first ${ms}ms`); }
           if (err || frames % 10 === 0) setReport((r) => `${r.split('\n')[0]}\nframe ${frames}: ${Date.now() - t0}ms ${g.drawingBufferWidth}x${g.drawingBufferHeight} err ${err}`);
         }
       }
@@ -65,15 +72,15 @@ export function SceneView<T extends Scene>({ bg, make, onReady, onFrame, style }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [focused, ready]);
+  }, [focused, ready, shown]);
 
   return (
-    <View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">
+    <Animated.View style={[{ backgroundColor: bg, overflow: 'hidden' }, style]} pointerEvents="none">
       {failed
         ? <Txt style={{ margin: 24 }}>The 3D table could not start on this device. Restart the app to try again.</Txt>
-        : <GLView style={DEBUG ? styles.tiny : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : 4} onContextCreate={create} />}
+        : <Animated.View style={[StyleSheet.absoluteFill, appear]}><GLView style={DEBUG ? styles.tiny : StyleSheet.absoluteFill} msaaSamples={DEBUG ? 0 : SAMPLES} onContextCreate={create} /></Animated.View>}
       {DEBUG && <Txt v="label" style={{ position: 'absolute', left: 8, right: 8, top: 0, fontSize: 12 }}>{report}</Txt>}
-    </View>
+    </Animated.View>
   );
 }
 const styles = StyleSheet.create({

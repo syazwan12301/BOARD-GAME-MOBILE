@@ -1,4 +1,5 @@
 import { axes, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
+import { bytes } from '../../../three/bytes';
 import raw from './meshes.json';
 import { catFrag, catVert, groundFrag, groundVert, LAYERS } from './shaders';
 
@@ -23,7 +24,6 @@ type Mesh = { vao: WebGLVertexArrayObject; n: number };
 type Setter = '1f' | '2f' | '3f' | '4f' | '1i' | '4fv' | 'Matrix4fv';
 type Prog = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
 
-const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 let decoded: Record<string, { v: Uint8Array; i: Uint8Array }> | null = null;
 const meshes = () => (decoded ??= Object.fromEntries(Object.entries(raw).map(([k, m]) => [k, { v: bytes(m.v), i: bytes(m.i) }])));
 const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
@@ -36,6 +36,7 @@ export class JellyScene {
   onLand?: (b: Body) => void;
   private wave = { x: 0, z: 0, t: 9, amp: 0 };
   private time = 0;
+  private skip = false; private drawn = new Float32Array(16);
   private gl: GL; private ground: Prog; private jelly: Prog; private quad: WebGLVertexArrayObject; private mesh: Record<string, Mesh> = {};
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); view: Orbit;
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16);
@@ -190,7 +191,17 @@ export class JellyScene {
     });
   }
 
+  /** Nothing but breathing going on. */
+  private resting() {
+    if (this.drops.length || this.wave.t < 0.6 || this.vp.some((v, i) => v !== this.drawn[i])) return false;
+    for (const b of this.bodies.values()) if (b.mode !== 'rest' || b.y > 0 || b.jig > 0.02 || b.blink < 0.05 || Math.abs(b.scale - b.goal) > 0.002 || Math.abs(b.vx) + Math.abs(b.vz) + Math.abs(b.bvx) + Math.abs(b.bvz) + Math.abs(b.vsy) > 0.02) return false;
+    return true;
+  }
+
   render() {
+    // Breathing is too slow to need every frame, and fur is the dearest thing to draw.
+    if (this.resting() && (this.skip = !this.skip)) return;
+    this.drawn.set(this.vp);
     const gl = this.gl;
     gl.viewport(0, 0, this.w, this.h);
     gl.disable(gl.BLEND);

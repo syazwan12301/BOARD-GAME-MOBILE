@@ -1,5 +1,5 @@
-import { router, useIsFocused } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { router, useIsFocused, usePathname } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -88,11 +88,18 @@ export default function Home() {
 /** The two 3D cats, sitting right on the page. Poke them. */
 function Stage({ width }: { width: number }) {
   const height = width * 0.86;
-  const scene = useRef<JellyScene | null>(null);
+  const scene = useRef<JellyScene | null>(null), met = useRef(false);
+  // A 3D view holds tens of megabytes, so it is let go while a game is open. Settings is a sheet over this page.
+  const path = usePathname(), here = path === '/' || path === '/settings', [away, setAway] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => { setAway(!here); if (!here) scene.current = null; }, here ? 0 : 700);
+    return () => clearTimeout(t);
+  }, [here]);
   const onReady = useCallback((s: JellyScene) => {
     scene.current = s;
-    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.35, y: 0.7, mode: 'drop' });
-    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.55, y: 0.9, mode: 'drop' });
+    const back = met.current; met.current = true;
+    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.35, ...(back ? {} : { y: 0.7, mode: 'drop' }) });
+    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.55, ...(back ? {} : { y: 0.9, mode: 'drop' }) });
   }, []);
 
   // Poke whichever cat is under the finger.
@@ -109,8 +116,8 @@ function Stage({ width }: { width: number }) {
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="Two cats: Oyen, a ginger tabby, and Tompok, a black and white kitten"
       style={{ width, height }} onTouchStart={(e) => poke(e.nativeEvent.locationX, e.nativeEvent.locationY)}>
-      <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
-        camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.18, targetY: 0.4, targetZ: 0 }} />
+      {!away && <JellyView bg={color.jade} grid={false} onReady={onReady} style={StyleSheet.absoluteFill}
+        camera={{ elevation: 0.42, fov: 0.32, halfWidth: 1.18, targetY: 0.4, targetZ: 0 }} />}
     </View>
   );
 }

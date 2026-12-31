@@ -24,7 +24,7 @@ export function MysteryBox({ game, width, index }: { game: ComingSoonGame; width
     <Press quiet onPress={poke} accessibilityLabel={`${title}, coming soon`} accessibilityHint="Wakes the cat in the box" wrapStyle={{ width }}>
       <Box peek={head * 0.7} inside={
         <View style={{ flex: 1, alignItems: index % 2 ? 'flex-end' : 'flex-start', paddingHorizontal: width * 0.1 }}>
-          <Pop up={out} duck={head * 0.13} style={{ marginBottom: 30 }}><CatHead coat={cat} mood={out ? 'happy' : 'look'} size={head} /></Pop>
+          <Pop up={out} duck={head * 0.13} style={{ marginBottom: 30 }}><CatHead still coat={cat} mood={out ? 'happy' : 'look'} size={head} /></Pop>
         </View>
       }>
         <View style={[styles.label, { backgroundColor: tint, height: width * 0.56, transform: [{ rotate: index % 2 ? '1.4deg' : '-1.6deg' }] }]}>

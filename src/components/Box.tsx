@@ -1,10 +1,11 @@
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import { color } from '../theme';
+import { move } from './motion';
 
-const ROOM = 60; // headroom above the box for a cat that overshoots its jump
+const ROOM = 60; // headroom above the box, for ears and tails
 
 /** An open cardboard box. Whatever is in `inside` stands behind the front panel and can duck down into it. */
 export function Box({ inside, peek, children, style, frontStyle }: {
@@ -20,12 +21,12 @@ export function Box({ inside, peek, children, style, frontStyle }: {
   );
 }
 
-/** Springs its cat up out of the box when `up`, ducks it when not. The whole app picks things this way. */
+/** Its cat stands up out of the box when `up`, ducks when not. The whole app picks things this way. */
 export function Pop({ up, duck, delay = 0, children, style }: { up: boolean; duck: number; delay?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const y = useSharedValue(up ? 0 : 1);
-  useEffect(() => { y.value = withDelay(delay, withSpring(up ? 0 : 1, up ? { damping: 9, stiffness: 210, mass: 0.8 } : { damping: 18, stiffness: 240 })); }, [up, delay, y]);
-  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * duck }, { scaleY: 1 - y.value * 0.06 }] }));
-  return <Animated.View style={[{ transformOrigin: '50% 100%' }, style, anim]}>{children}</Animated.View>;
+  useEffect(() => { y.value = withDelay(delay, withTiming(up ? 0 : 1, move.settle)); }, [up, delay, y]);
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * duck }] }));
+  return <Animated.View style={[style, anim]}>{children}</Animated.View>;
 }
 
 export function PawPrint({ size = 28, c = color.pandan, style }: { size?: number; c?: string; style?: StyleProp<ViewStyle> }) {

@@ -1,38 +1,28 @@
-import { View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { useEffect } from 'react';
+import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { font } from '../theme';
 
-const tilt = [-7, 5, -3, 6, -5, 4], lift = [0, 5, -2, 4, 0, 6];
+const tilt = [-4, 3, -2, 4, -3, 2], lift = [0, 3, -1, 2, 0, 3];
 
-/** Display lettering set by hand: each letter lands on its own, a little crooked. */
+/** Display lettering set by hand, each letter a little crooked.. */
 export function Wobble({ text, size, c, shade, style, tag = 'header' }: {
   text: string; size: number; c: string; shade?: string; style?: StyleProp<ViewStyle>; tag?: 'header' | 'text';
 }) {
+  const letter: TextStyle = { fontFamily: font.display, fontSize: size, lineHeight: size * 1.2 };
   return (
     <View accessible accessibilityRole={tag} accessibilityLabel={text} style={[{ flexDirection: 'row', flexWrap: 'wrap' }, style]}>
       {text.split(' ').map((word, w, all) => (
         <View key={w} style={{ flexDirection: 'row', marginRight: w < all.length - 1 ? size * 0.24 : 0 }}>
-          {[...word].map((ch, i) => <Letter key={i} ch={ch} i={i + w * 4} size={size} c={c} shade={shade} />)}
+          {[...word].map((ch, n) => {
+            const i = (n + w * 4) % 6;
+            return (
+              <View key={n} style={{ transform: [{ translateY: lift[i] * size / 70 }, { rotate: `${tilt[i]}deg` }] }}>
+                {shade && <Text allowFontScaling={false} style={[letter, { position: 'absolute', top: size * 0.075, color: shade }]}>{ch}</Text>}
+                <Text allowFontScaling={false} style={[letter, { color: c }]}>{ch}</Text>
+              </View>
+            );
+          })}
         </View>
       ))}
     </View>
-  );
-}
-function Letter({ ch, i, size, c, shade }: { ch: string; i: number; size: number; c: string; shade?: string }) {
-  const s = useSharedValue(0);
-  useEffect(() => {
-    s.value = withDelay(60 + i * 45, withSequence(withTiming(1, { duration: 110 }), withSpring(0, { damping: 6, stiffness: 220 })));
-  }, [i, s]);
-  const k = size / 70;
-  const anim = useAnimatedStyle(() => ({
-    transform: [{ translateY: (lift[i % 6] - 10 * s.value) * k }, { rotate: `${tilt[i % 6]}deg` }, { scaleY: 1 + s.value * 0.14 }],
-  }));
-  const text: TextStyle = { fontFamily: font.display, fontSize: size, lineHeight: size * 1.2 };
-  return (
-    <Animated.View style={anim}>
-      {shade && <Animated.Text allowFontScaling={false} style={[text, { position: 'absolute', top: size * 0.075, color: shade }]}>{ch}</Animated.Text>}
-      <Animated.Text allowFontScaling={false} style={[text, { color: c }]}>{ch}</Animated.Text>
-    </Animated.View>
   );
 }

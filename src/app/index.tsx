@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,10 +24,11 @@ export default function Home() {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { saved, tower } = useStore();
+  const focused = useIsFocused();
   const page = Math.min(width, 860) - 28;
   const cols = page > 560 ? 3 : 2;
   const tile = (page - GAP * (cols - 1)) / cols;
-  const resume = !!saved;
+  const resume = !!saved, art = Math.min(page, 640);
 
   return (
     <ScrollView style={{ backgroundColor: color.table }} showsVerticalScrollIndicator={false}
@@ -47,18 +48,18 @@ export default function Home() {
         <Path d="M0 0h400v14c-40 22-72 26-112 14S208 6 160 22 50 50 0 22Z" fill={color.jade} />
       </Svg>
       <View style={{ width: Math.min(page, 440), marginTop: -92, gap: 8 }}>
-        <CatButton big title={resume ? 'Continue' : 'Play'} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />
+        <CatButton big still={!focused} title={resume ? 'Continue' : 'Play'} onPress={() => router.push(resume ? '/kucing/play' : '/kucing')} />
         {resume && <FishButton title="New game" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/kucing')} />}
       </View>
 
       <View style={{ width: page, marginTop: 30 }}>
         <View style={styles.tower}>
-          <Image source={require('../../assets/tangga/hero.jpg')} accessible accessibilityLabel="A jungle palace of clay blocks and arches, with Lotong the leaf monkey on it" style={{ width: page, height: page / 1.12 }} />
-          <Wobble text={TANGGA_NAME} size={Math.min(58, page * 0.125)} c={color.paper} shade={color.pandan} style={{ position: 'absolute', top: 14, left: 0, right: 0, justifyContent: 'center' }} />
+          <Wobble text={TANGGA_NAME} size={Math.min(58, page * 0.125)} c={color.paper} shade={color.pandan} style={{ justifyContent: 'center' }} />
+          <Txt style={{ textAlign: 'center', marginTop: 6 }}>Build the jungle palace, one stair at a time.</Txt>
+          <Image source={require('../../assets/tangga/hero.jpg')} accessible accessibilityLabel="A jungle palace of clay blocks and arches, with Lotong the leaf monkey on it" style={{ width: art, height: art / 1.12, alignSelf: 'center' }} />
         </View>
         <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
-          <Txt style={styles.towerNote}>Build the jungle palace, one stair at a time.</Txt>
-          <CatButton big coat="kelabu" title={tower ? 'Climb on' : 'Play'} onPress={() => router.push(tower ? '/tangga/play' : '/tangga')} />
+          <CatButton big still coat="kelabu" title={tower ? 'Climb on' : 'Play'} onPress={() => router.push(tower ? '/tangga/play' : '/tangga')} />
           {tower && <FishButton title="New palace" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/tangga')} />}
         </View>
       </View>
@@ -77,8 +78,8 @@ function Stage({ width }: { width: number }) {
   const scene = useRef<JellyScene | null>(null);
   const onReady = useCallback((s: JellyScene) => {
     scene.current = s;
-    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.35, y: 1.6, mode: 'drop' });
-    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.55, y: 2.6, mode: 'drop' });
+    s.add('a', { owner: 0, kind: 'cat' }, -0.5, 0.05, { yaw: 0.35, y: 0.7, mode: 'drop' });
+    s.add('b', { owner: 1, kind: 'kitten' }, 0.5, 0.18, { yaw: 0.55, y: 0.9, mode: 'drop' });
   }, []);
 
   // Poke whichever cat is under the finger.
@@ -103,7 +104,6 @@ function Stage({ width }: { width: number }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 60 },
-  tower: { borderRadius: 36, overflow: 'hidden', backgroundColor: PEACH },
-  towerNote: { alignSelf: 'center', textAlign: 'center', backgroundColor: color.paper, borderRadius: 16, overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 5, marginBottom: -4, fontSize: 16 },
+  tower: { borderRadius: 36, overflow: 'hidden', backgroundColor: PEACH, paddingTop: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: 6 },
 });

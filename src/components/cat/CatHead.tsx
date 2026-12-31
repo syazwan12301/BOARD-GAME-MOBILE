@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { coats, type CoatName } from './coats';
 
@@ -6,10 +7,10 @@ export type Mood = 'awake' | 'sleep' | 'happy' | 'sly' | 'look';
 const INK = '#2A2028';
 export const HEAD_RATIO = 84 / 100;
 
-/** A cat's head, face on. `size` is its width; ears are the top 18%. */
-export function CatHead({ coat, mood = 'awake', size }: { coat: CoatName; mood?: Mood; size: number }) {
+/** A cat's head, face on. `size` is its width; ears are the top 18%. It blinks now and then unless `still`. */
+export function CatHead({ coat, mood = 'awake', still, size }: { coat: CoatName; mood?: Mood; still?: boolean; size: number }) {
   const c = coats[coat];
-  const blink = useBlink(mood !== 'sleep' && mood !== 'happy');
+  const blink = useBlink(!still && mood !== 'sleep' && mood !== 'happy');
   const nose = c.pattern === 'point' ? '#E9A79B' : '#F0817F';
   const mouth = c.pattern === 'point' ? '#F3E2C7' : INK;
   const dx = mood === 'look' ? 2.4 : 0, dy = mood === 'look' ? -2 : 0;
@@ -54,11 +55,12 @@ export function CatHead({ coat, mood = 'awake', size }: { coat: CoatName; mood?:
 }
 const eyeLine = (coat: CoatName) => (coat === 'tompok' ? '#FFE9C2' : INK);
 
-function useBlink(on: boolean) {
+function useBlink(wanted: boolean) {
+  const on = !useReducedMotion() && wanted;
   const [shut, setShut] = useState(false);
   useEffect(() => {
     if (!on) return;
-    const t = setTimeout(() => setShut((v) => !v), shut ? 130 : 1800 + Math.random() * 3600);
+    const t = setTimeout(() => setShut((v) => !v), shut ? 130 : 3600 + Math.random() * 3600);
     return () => clearTimeout(t);
   }, [on, shut]);
   return on && shut;

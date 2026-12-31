@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { color, font } from '../../../theme';
+import { MAPS } from '../engine';
 import { tints } from '../look';
 import type { Tint } from '../types';
 
@@ -10,8 +11,7 @@ const clay: Glaze = { top: '#DD7048', left: '#C4552D', right: '#97391D', shine: 
 const sand: Glaze = { top: '#EAD5AE', left: '#D9BC8C', right: '#B7955F', shine: '#FFF6E0' };
 const brown: Glaze = { top: '#99533C', left: '#7A3B26', right: '#56261A', shine: '#CC8C70' };
 const shaded: Glaze = { top: '#7F412D', left: '#66301F', right: '#4A2015', shine: '#A8694F' }; // middle studs: nothing stands on these
-const moss: Glaze = { top: '#86C75A', left: '#569C38', right: '#3F7B28', shine: '#CDEFAE' };
-const hollow = '#34140D', hole = '#33291F';
+const hollow = '#34140D', cream = '#FFF9E2', hedge = '#79AC83', hedgeDark = '#4F8060';
 const plant = [{ base: '#8CC63F', dark: '#55851C' }, { base: '#1F7A4D', dark: '#0F4F31' }, { base: '#D9962B', dark: '#9A6212' }] as const;
 
 const U = 20; // one square of the board
@@ -132,35 +132,57 @@ function Span({ x = 0, y = 0, z = 0, d = 'x' }: Cell & { d?: 'x' | 'z' }) {
 const Top = ({ x = 0, y = 0, z = 0, t }: Cell & { t: Tint }) => <G transform={`translate(${at(x, y, z)[0]} ${at(x, y, z)[1] - (t === 2 ? 10 : 9.500)}) scale(${t === 2 ? 0.86 : 1.1})`}><Sprout t={t} /></G>;
 
 type Hole = readonly [x: number, z: number, t: Tint];
-/** Jungle floor: a coloured patch of 3 by 3 squares round every hole, holes three squares apart. */
-function Ground({ holes, lit }: { holes: readonly Hole[]; lit?: number }) {
+/** Patches of ground as one outline per colour. Where two sides of a patch meet the same neighbour, the corner is rounded off. */
+function patches(tint: (x: number, z: number) => Tint | undefined, w: number, d: number, pt: (x: number, z: number) => string) {
+  const flat = ['', '', ''], round = ['', '', ''];
+  for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const t = tint(x, z)!;
+    flat[t] += face(pt(x, z), pt(x + 1, z), pt(x + 1, z + 1), pt(x, z + 1));
+    for (const i of [0, 1]) for (const j of [0, 1]) {
+      const by = tint(x + (i ? 1 : -1), z), of = tint(x, z + (j ? 1 : -1)), cx = x + i, cz = z + j, r = 0.45;
+      if (by === undefined || by === t || by !== of) continue;
+      round[by] += `M${pt(cx, cz)}L${pt(cx + (i ? -r : r), cz)}Q${pt(cx, cz)} ${pt(cx, cz + (j ? -r : r))}Z`;
+    }
+  }
+  return [...flat, ...round].map((path, i) => <Path key={i} d={path} fill={tints[(i % 3) as Tint].base} stroke={tints[(i % 3) as Tint].base} strokeWidth={0.5} strokeLinejoin="round" />);
+}
+/** One of the four grounds, seen from above. */
+export const GroundMap = ({ map }: { map: number }) => (
+  <Svg width="100%" height="100%" viewBox="0 0 80 80" accessible={false}>
+    {patches((x, z) => { const i = 'LDG'.indexOf(MAPS[map][z]?.[x] ?? '-'); return i < 0 ? undefined : i as Tint; }, 8, 8, (x, z) => `${x * 10} ${z * 10}`)}
+  </Svg>
+);
+/** A corner of the board: a coloured patch of 3 by 3 squares round every hole. `squares` draws them, for counting. */
+function Ground({ holes, lit, squares }: { holes: readonly Hole[]; lit?: number; squares?: boolean }) {
   const e = 1.5, xs = holes.map((h) => h[0]), zs = holes.map((h) => h[1]);
   const x0 = Math.min(...xs) - e, x1 = Math.max(...xs) + e, z0 = Math.min(...zs) - e, z1 = Math.max(...zs) + e;
   const edge = face(p(x0, 0, z0), p(x1, 0, z0), p(x1, 0, z1), p(x0, 0, z1));
-  const quad = (x: number, z: number, r: number) => face(p(x - r, 0, z - r), p(x + r, 0, z - r), p(x + r, 0, z + r), p(x - r, 0, z + r));
   const lines: string[] = [];
-  for (let x = x0 + 1; x < x1; x++) lines.push(`M${p(x, 0, z0)}L${p(x, 0, z1)}`);
-  for (let z = z0 + 1; z < z1; z++) lines.push(`M${p(x0, 0, z)}L${p(x1, 0, z)}`);
+  if (squares) {
+    for (let x = x0 + 1; x < x1; x++) lines.push(`M${p(x, 0, z0)}L${p(x, 0, z1)}`);
+    for (let z = z0 + 1; z < z1; z++) lines.push(`M${p(x0, 0, z)}L${p(x1, 0, z)}`);
+  }
   return (
     <G strokeLinejoin="round">
-      <Path d={edge} transform="translate(0 7)" fill="#6B6E6A" stroke="#6B6E6A" strokeWidth={9} />
-      <Path d={edge} fill="#A9ABA4" stroke="#A9ABA4" strokeWidth={9} />
-      {holes.map(([x, z, t]) => <Path key={`${x},${z}`} d={quad(x, z, e)} fill={tints[t].base} stroke={tints[t].base} strokeWidth={0.6} />)}
-      <Path d={lines.join('')} stroke={color.ink} strokeWidth={0.9} opacity={0.2} />
-      {holes.map(([x, z], i) => <G key={`${x},${z}`}>
-        {i === lit && <Path d={quad(x, z, 0.95)} fill="#FFF6D0" stroke="#FFF6D0" strokeWidth={3} />}
-        <Path d={quad(x, z, 0.4)} fill={hole} stroke={hole} strokeWidth={2.500} />
-        <Stud x={x} z={z} c={moss} r={5} />
-      </G>)}
+      <Path d={edge} transform="translate(0 6)" fill={hedgeDark} stroke={hedgeDark} strokeWidth={11} />
+      <Path d={edge} fill={hedge} stroke={hedge} strokeWidth={11} />
+      {patches((x, z) => holes.find((h) => h[0] === x0 + e + x * 3 && h[1] === z0 + e + z * 3)?.[2], (x1 - x0) / 3, (z1 - z0) / 3, (x, z) => p(x0 + x * 3, 0, z0 + z * 3))}
+      {squares && <Path d={lines.join('')} stroke={color.ink} strokeWidth={0.9} opacity={0.18} />}
+      {holes.map(([x, z], i) => {
+        const [cx, cy] = at(x, 0, z);
+        return (
+          <G key={`${x},${z}`}>
+            <Ellipse cx={cx} cy={cy} rx={9.500} ry={5.500} fill={color.ink} opacity={0.26} />
+            {i === lit && <Ellipse cx={cx} cy={cy} rx={18} ry={10.400} fill="none" stroke={cream} strokeWidth={4} />}
+          </G>
+        );
+      })}
     </G>
   );
 }
 
 const Num = ({ x, y, s = 14, c = color.ink, children }: { x: number; y: number; s?: number; c?: string; children: string | number }) => (
   <SvgText x={x} y={y + s * 0.36} fontSize={s} fontFamily={font.display} fill={c} textAnchor="middle">{children}</SvgText>
-);
-const Badge = ({ x, y, n, r = 9 }: { x: number; y: number; n: string | number; r?: number }) => (
-  <G><Circle cx={x} cy={y} r={r} fill={color.ink} /><Num x={x} y={y} s={r * 1.45} c={color.paper}>{n}</Num></G>
 );
 const Put = ({ x, y, k = 1, turn = 0, children }: { x: number; y: number; k?: number; turn?: number; children: ReactNode }) => <G transform={`translate(${x} ${y}) rotate(${turn}) scale(${k})`}>{children}</G>;
 
@@ -212,22 +234,6 @@ const Frog = ({ x, y, k = 1 }: { x: number; y: number; k?: number }) => (
     <Circle cx={-11} cy={-20} r={2.100} fill="#FF8FB0" /><Circle cx={11} cy={-20} r={2.100} fill="#FF8FB0" />
   </Put>
 );
-/** A small black cat beside the tray, one paw out. Its toes are at 0,0. */
-const Kitten = ({ x, y }: { x: number; y: number }) => (
-  <Put x={x} y={y}>
-    <Path d="M-22 58c-14 2-18-8-11-15" stroke="#2F323E" strokeWidth={6} strokeLinecap="round" fill="none" />
-    <Path d="M-23 56c-2-16 3-28 15-28S8 40 7 56c0 7-30 7-30 0Z" fill="#444857" />
-    <Path d="M-5 36L0 4" stroke="#444857" strokeWidth={9} strokeLinecap="round" />
-    <Circle cx={0} cy={1} r={6} fill="#FBF7EF" />
-    <Ellipse cx={-15} cy={59} rx={6.500} ry={3.800} fill="#FBF7EF" /><Ellipse cx={0} cy={59} rx={6.500} ry={3.800} fill="#FBF7EF" />
-    <Path d="M-30 20c-1-8-1-14 1-19 1-2 2-2 3-1l7 5c4-1 8-1 12 0l7-5c1-1 2-1 3 1 2 5 2 11 1 19 0 10-7 15-17 15s-17-5-17-15Z" transform="translate(-1 3)" fill="#444857" />
-    <Path d="M-14 11c1 7 3 12 7 16 3 6-1 10-7 10s-10-4-7-10c4-4 6-9 7-16Z" fill="#FBF7EF" />
-    <Circle cx={-22} cy={21} r={3.600} fill="#E9A22E" /><Circle cx={-6} cy={21} r={3.600} fill="#E9A22E" />
-    <Circle cx={-21} cy={20.500} r={2.300} fill="#2A2028" /><Circle cx={-5} cy={20.500} r={2.300} fill="#2A2028" />
-    <Path d="M-15.500 26.500h3l-1.500 1.800Z" fill="#F0817F" stroke="#F0817F" strokeWidth={1} strokeLinejoin="round" />
-    <Path d="M-17 30.500c.5 1.800 2.700 1.800 3 0 .3 1.800 2.500 1.800 3 0" stroke="#2A2028" strokeWidth={1.300} strokeLinecap="round" fill="none" />
-  </Put>
-);
 
 /* ---------- Order cards ---------- */
 /** Credits, and what a card costs in them. */
@@ -266,23 +272,22 @@ const Prize = ({ x, y, n }: { x: number; y: number; n: string }) => (
   <Put x={x} y={y}><Rect x={-23} y={-12} width={46} height={24} rx={12} fill={color.paper} /><Num x={-8} y={0} s={15}>{n}</Num><Put x={10.500} y={-0.500} k={0.78}><Fruit /></Put></Put>
 );
 
-/* ---------- The seven pictures ---------- */
+/* ---------- The pictures, one for each lesson ---------- */
 const Scene = ({ box, children }: { box: string; children: ReactNode }) => <Svg width="100%" height="100%" viewBox={box}>{children}</Svg>;
 /** Words and signs sit on paper, so they read on any page colour. */
 const Tag = ({ x, y, w, children }: { x: number; y: number; w: number; children: ReactNode }) => <Put x={x} y={y}><Rect x={-w / 2} y={-11} width={w} height={22} rx={11} fill={color.paper} />{children}</Put>;
 const floor: readonly Hole[] = [[0, 3, 0], [0, 0, 1], [3, 0, 0], [6, 0, 2], [3, 3, 1], [6, 3, 0]];
 
 const Start = () => (
-  <Scene box="-118 -52 284 188">
+  <Scene box="-114 -38 280 174">
     <Ground holes={floor} lit={0} />
     <Block x={6} /><Span x={3} d="z" /><Span x={3} y={1} /><Top x={6} y={2} t={2} />
     <Block z={3} /><Span z={3} y={1} />
-    <Kitten x={-76} y={62} />
   </Scene>
 );
 const Bridge = () => (
-  <Scene box="-78 -92 196 172">
-    <Ground holes={[[0, 0, 0], [3, 0, 2]]} />
+  <Scene box="-79 -75 191 151">
+    <Ground holes={[[0, 0, 0], [3, 0, 2]]} squares />
     {[0, 1, 2, 3].map((i) => <Num key={i} x={at(i, 0, 1)[0]} y={at(i, 0, 1)[1]} s={14}>{i + 1}</Num>)}
     <Block tall />
     <Block x={3} /><Block x={3} y={1} /><Block x={3} y={2} />
@@ -295,7 +300,7 @@ const Bridge = () => (
 const Climb = () => {
   const tag = (x: number, y: number, z: number, n: number) => { const [a, b] = at(x, y + 0.5, z); return <G><Circle cx={a} cy={b} r={9} fill={color.paper} /><Num x={a} y={b} s={13}>{n}</Num></G>; };
   return (
-    <Scene box="-114 -62 280 198">
+    <Scene box="-114 -38 280 174">
       <Ground holes={floor} lit={0} />
       <Block x={3} /><Span z={3} /><Span x={3} y={1} d="z" />
       <Block x={3} y={2} /><Block x={6} tall /><Span x={3} y={3} /><Top x={6} y={4} t={0} />
@@ -304,7 +309,7 @@ const Climb = () => {
   );
 };
 const Credits = () => (
-  <Scene box="-132 -70 304 188">
+  <Scene box="-127 -71 302 188">
     <Put x={0} y={0} k={0.780}>
       <Ground holes={[[0, 0, 0], [0, 3, 2], [0, 6, 1]]} />
       <Block /><Span z={3} d="z" /><Span y={1} d="z" /><Top y={2} t={1} />
@@ -333,54 +338,60 @@ const Shelf = () => (
     <Thing g="bridge" x={105} y={22} k={1.250} /><Thing g="block" x={167} y={44} k={1.250} />
   </Scene>
 );
-const Feast = () => (
-  <Scene box="0 6 318 178">
+const Five = () => (
+  <Scene box="4 28 164 156">
     <Put x={62} y={142}>
       <Ground holes={[[0, 0, 0]]} />
       {[0, 1, 2, 3, 4].map((i) => <Block key={i} y={i} />)}
     </Put>
     <Path d="M41 78c-8 0-2 32-10 32 8 0 2 32 10 32" stroke={color.ink} strokeWidth={2.500} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    <Badge x={62} y={48} n={5} r={12} />
-    <Put x={124} y={76} turn={6}>
+    <Num x={17} y={110} s={22}>5</Num>
+    <Put x={132} y={98} k={1.250}>
       <Rect x={-23} y={-30} width={46} height={62} rx={9} fill={color.ink} opacity={0.22} />
       <Rect x={-23} y={-32} width={46} height={62} rx={9} fill={color.bell} /><Rect x={-18} y={-27} width={36} height={52} rx={6} fill={color.paper} />
       {[0, 1, 2, 3, 4].map((i) => <Put key={i} x={0} y={1 - i * 3.720} k={0.300}><Block /></Put>)}
       <Num x={-7} y={15} s={14}>4</Num><Put x={7} y={14} k={0.660}><Fruit /></Put>
     </Put>
-    <Put x={204} y={104}>
-      <Ground holes={[[0, 0, 1], [3, 0, 2]]} />
-      <Block /><Block x={3} /><Span y={1} /><Top x={3} y={2} t={2} />
-      <Lotong x={0} y={-20} k={0.950} />
-    </Put>
-    <Prize x={264} y={44} n="+2" />
+  </Scene>
+);
+const Visit = () => (
+  <Scene box="-58 -92 168 164">
+    <Ground holes={[[0, 0, 1], [3, 0, 2]]} />
+    <Block /><Block x={3} /><Span y={1} /><Top x={3} y={2} t={2} />
+    <Lotong x={0} y={-20} k={0.950} />
+    <Prize x={62} y={-52} n="+2" />
   </Scene>
 );
 const pile = [[-16, 1], [16, 1], [0, 0], [-9, -11], [9, -11], [0, -21]];
 const Win = () => (
-  <Scene box="0 0 300 196">
+  <Scene box="12 0 262 126">
     {[108, 230].map((x) => <G key={x}>
       {pile.map(([a, b], i) => <Put key={i} x={x + a} y={70 + b} k={1.150} turn={[-20, -75, -40, -10, -70, -38][i]}><Fruit /></Put>)}
       <Path d={`M${x - 36} 76h72c-2 20-14 30-26 30h-20c-12 0-24-10-26-30Z`} fill={x === 108 ? clay.left : sand.left} stroke={x === 108 ? clay.left : sand.left} strokeWidth={4} strokeLinejoin="round" />
-      <Path d={`M${x - 31} 86h62`} stroke={x === 108 ? sand.left : clay.left} strokeWidth={4} strokeLinecap="round" strokeDasharray="1 8.600" />
     </G>)}
     <Tag x={169} y={84} w={34}><Num x={0} y={-1} s={26}>=</Num></Tag>
     <Lotong x={42} y={98} k={1.050} />
     <Put x={108} y={17}><Path d="M-13 7l-3-15 9 6 7-11 7 11 9-6-3 15Z" fill={color.bell} stroke="#B87A10" strokeWidth={2} strokeLinejoin="round" /></Put>
-    <Path d="M22 124H280" stroke={color.ink} opacity={0.35} strokeWidth={3} strokeDasharray="1 9" strokeLinecap="round" />
-    <Put x={106} y={186}><Block /><Top y={1} t={1} /></Put><Butterfly x={106} y={144} k={0.900} />
-    <Prize x={152} y={180} n="+2" />
-    <Frog x={208} y={190} k={1.050} /><Put x={239} y={186} k={0.850}><Block tall /></Put>
-    <Prize x={275} y={172} n="−3" />
+  </Scene>
+);
+const Guests = () => (
+  <Scene box="6 4 190 126">
+    <Put x={40} y={86} k={1.300}><Block /><Top y={1} t={1} /></Put><Butterfly x={40} y={28} k={1.150} />
+    <Prize x={40} y={112} n="+2" />
+    <Frog x={124} y={92} k={1.400} /><Put x={168} y={86} k={1.150}><Block tall /></Put>
+    <Prize x={142} y={112} n="−3" />
   </Scene>
 );
 
 /** In page order. `label` is what a screen reader says for the picture. */
 export const figures: { Art: () => ReactNode; label: string }[] = [
-  { Art: Start, label: 'A cat reaches for a hole in light green ground, where a new staircase starts. The far end of its arch rests on the palace.' },
+  { Art: Start, label: 'A ring marks a hole in light green ground, where a new staircase starts. The far end of its arch rests on the palace.' },
   { Art: Bridge, label: 'An arch four squares long, one foot on a tall block and the other on three blocks. A block over its middle is crossed out.' },
   { Art: Climb, label: 'Three arches, each higher than the last, turning two corners from light green ground up to a light green sprout.' },
   { Art: Credits, label: 'Two arches and the highest dark green sprout earn three credits. They buy one dark green card for three, or two any-colour cards for one and two.' },
   { Art: Shelf, label: 'A cardboard shelf with a card in all four places that brings two blocks and an arch every turn. In the second place a light green card covers a dark green one, whose three bananas still show. The light green and gold cards deliver every turn.' },
-  { Art: Feast, label: 'A stack of five blocks beside a bonus card worth four bananas. Lotong the monkey sits on the free end of an arch, across from a gold sprout, worth two bananas.' },
-  { Art: Win, label: 'Two equal bowls of bananas, with Lotong and a crown at the winning one. Below, a butterfly over the highest sprout gives two, and a frog with a tall block costs three.' },
+  { Art: Five, label: 'A stack of five blocks beside a bonus card worth four bananas.' },
+  { Art: Visit, label: 'Lotong the monkey sits on the free end of an arch, across from a gold sprout, worth two bananas.' },
+  { Art: Win, label: 'Two equal bowls of bananas, with Lotong and a crown at the winning one.' },
+  { Art: Guests, label: 'A butterfly over the highest sprout gives two bananas. A frog with a tall block costs three.' },
 ];

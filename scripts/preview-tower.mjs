@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const { chromium } = createRequire('/')('playwright');
-const [out, turns = '9', yaw = '0.5'] = process.argv.slice(2).filter((a) => a !== '--art'), art = process.argv.includes('--art');
+const art = process.argv.includes('--art'), [out, turns = '9', yaw = art ? '0.5' : '0'] = process.argv.slice(2).filter((a) => a !== '--art');
 writeFileSync(`${out}/tower-entry.ts`, `export * from '${process.cwd()}/src/games/tangga/three/scene'; export * from '${process.cwd()}/src/games/tangga/engine'; export * from '${process.cwd()}/src/games/tangga/ai';`);
 execSync(`npx --yes esbuild ${out}/tower-entry.ts --bundle --format=iife --global-name=T --outfile=${out}/tower.js --log-level=error`, { stdio: 'inherit' });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

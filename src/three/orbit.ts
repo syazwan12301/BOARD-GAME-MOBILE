@@ -61,7 +61,7 @@ export class Orbit {
   landed() { const a = this.arrived; this.arrived = false; return a; }
   step(dt: number) {
     if (!this.homing) return;
-    const k = Math.exp(-dt * 9);
+    const k = Math.exp(-dt * 6);
     this.yaw *= k; this.tilt *= k; this.zoom = 1 + (this.zoom - 1) * k; this.x *= k; this.z *= k;
     if (Math.abs(this.yaw) + Math.abs(this.tilt) + Math.abs(this.zoom - 1) + Math.abs(this.x) + Math.abs(this.z) > 0.004) return;
     this.yaw = this.tilt = this.x = this.z = 0; this.zoom = 1; this.homing = false; this.arrived = true;

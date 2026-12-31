@@ -9,19 +9,20 @@ import { Txt } from './Txt';
 
 type Props = { title: string; onPress: () => void; style?: StyleProp<ViewStyle> };
 
-/** The main thing to do on a screen: a cat lying in wait. Press it and it squashes, eyes shut, delighted. */
-export function CatButton({ title, onPress, style, coat = 'oyen', big }: Props & { coat?: CoatName; big?: boolean }) {
+/** The main thing to do on a screen: a cat lying in wait. Press it and it shuts its eyes, delighted.
+ *  `still` keeps its tail and eyes from moving, for screens where there is something else to look at. */
+export function CatButton({ title, onPress, style, coat = 'oyen', big, still }: Props & { coat?: CoatName; big?: boolean; still?: boolean }) {
   return (
     <Press onPress={onPress} accessibilityLabel={title} wrapStyle={style}>
-      <CatBody title={title} coat={coat} big={big} />
+      <CatBody title={title} coat={coat} big={big} still={still} />
     </Press>
   );
 }
-function CatBody({ title, coat, big }: { title: string; coat: CoatName; big?: boolean }) {
+function CatBody({ title, coat, big, still }: { title: string; coat: CoatName; big?: boolean; still?: boolean }) {
   const held = useHeld(), c = coats[coat], head = big ? 108 : 72;
   return (
     <View style={{ paddingTop: big ? 30 : 18, paddingBottom: big ? 10 : 7 }}>
-      <Tail coat={coat} size={big ? 46 : 36} still={held} style={{ right: big ? 4 : 0, top: big ? -8 : -4 }} />
+      <Tail coat={coat} size={big ? 46 : 36} still={still || held} style={{ right: big ? 4 : 0, top: big ? -8 : -4 }} />
       <View style={[styles.foot, { left: big ? 34 : 18, backgroundColor: c.muzzle }]} />
       <View style={[styles.foot, { left: big ? 70 : 46, backgroundColor: c.muzzle }]} />
       <View style={[styles.foot, { right: big ? 40 : 26, backgroundColor: c.muzzle }]} />
@@ -33,7 +34,7 @@ function CatBody({ title, coat, big }: { title: string; coat: CoatName; big?: bo
           style={{ fontFamily: font.display, fontSize: big ? 34 : 22, lineHeight: big ? 42 : 28, paddingLeft: head + 6, paddingRight: big ? head * 0.6 : 14, textAlign: 'center' }}>{title}</Txt>
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', left: big ? 8 : 5, top: 0 }}>
-        <CatHead coat={coat} mood={held ? 'happy' : 'awake'} size={head} />
+        <CatHead coat={coat} mood={held ? 'happy' : 'awake'} still={still} size={head} />
       </View>
     </View>
   );

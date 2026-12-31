@@ -1,5 +1,5 @@
-import { DX, DZ, FLOWERS_EACH, gridOf, MAPS, N, SPAN } from '../engine';
-import { axes, dot, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
+import { DX, DZ, gridOf, MAPS, N, SPAN } from '../engine';
+import { axes, dot, onGround, onScreen, Orbit, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import type { GL } from '../../../three/SceneView';
 import type { Piece, Spot, Tower } from '../types';
 import raw from './meshes.json';
@@ -9,36 +9,52 @@ type Setter = '1f' | '2f' | '3f' | '4fv' | '1i' | 'Matrix4fv';
 type Prog = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
 type MeshName = keyof typeof raw;
 type Mesh = { vao: WebGLVertexArrayObject; n: number; inst: WebGLBuffer; room: number };
-type Item = { p: Piece; draft: boolean; wait: number; y: number; vy: number; sy: number; vsy: number; seed: number; landed: boolean };
-type Guest = { mesh: MeshName; at: V3; from: V3; t: number; sy: number; vsy: number; yaw: number; size: number; shown: boolean };
-type Crumb = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number };
+/** `t` runs 0 to 1 while a piece settles; `last` is how long that takes. */
+type Item = { p: Piece; draft: boolean; t: number; last: number; seed: number };
+/** `t` runs 0 to 1 along the arc, `a` 0 to 1 while fading in. */
+type Guest = { mesh: MeshName; at: V3; from: V3; t: number; a: number; last: number; size: number; shown: boolean };
+/** What the camera must keep in view: how far back that is, and how low and high it may aim. */
+type Need = { back: number; hi: number; lo: number };
 
 export const LEVEL = 0.86;
 const MID = (N - 1) / 2, SIDE = 12.9, W = 26, ACROSS = 8, DOWN = 5, FLOATS = 12;
+/** A piece settles from this high, over this long at most; a whole staircase takes no longer than RUN. */
+const DROP = LEVEL * 0.6, SETTLE = 0.2, RUN = 1.8, REFIT = 1, HEADROOM = 2.6;
 const KIND: Record<MeshName, number> = { block: 0, tall: 0, bridge: 1, sprout: 2, fern: 2, lotong: 3, frog: 4, butterfly: 5, ball: 6, pot: 7 };
-const TABLE = -0.68, LEAF = ['sprout', 'fern', 'pot'] as const;
+const HOME = { lotong: [-6, -0.68, 15.1], butterfly: [0, 0.3, 15], frog: [6, -0.68, 15] } satisfies Record<string, V3>;
+const LEAF = ['sprout', 'fern', 'pot'] as const;
 const bytes = (b64: string) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 const linear = (hex: string): V3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2) as V3;
 const keyOf = (p: Piece) => `${p.k}${p.x},${p.y},${p.z},${p.d ?? ''}`;
+const ease = (t: number) => t * t * (3 - 2 * t);
+/** Four soft paws hold the tray, one at each corner: x, z, size and stretch of a pad and three toes. */
+const PAWS = [[11.75, 11.75, 1.35, 0.52], [11.72, 12.78, 0.7, 0.9], [12.5, 12.5, 0.74, 0.9], [12.78, 11.72, 0.7, 0.9]];
+/** The outermost points of a tower, one for each way a camera may look at it. */
+const AROUND: V3[] = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * 0.9, 0.44, Math.sin(i * Math.PI / 4) * 0.9]);
 const world = (s: Spot): V3 => [s.x - MID, s.y * LEVEL, s.z - MID];
 
 /** The tray, the tower on it and its three visitors. Knows where things stand, not whose turn it is. */
 export class TowerScene {
   onLand?: (k: Piece['k']) => void;
   /** The board's own best angle. What the player does goes in `view`. */
-  yaw = 0.1; view: Orbit;
-  private items = new Map<string, Item>(); private crumbs: Crumb[] = [];
+  yaw = 0; view: Orbit;
+  private items = new Map<string, Item>(); 
   private guest: Record<'lotong' | 'frog' | 'butterfly', Guest>;
-  private time = 0; private calm = false;
+  private calm = false; private dirty = true; private idle = 0; private drawn = new Float32Array(16);
   private gl: GL; private ground: Prog; private piece: Prog; private quad: WebGLVertexArrayObject; private mesh = {} as Record<MeshName, Mesh>;
-  private tex: WebGLTexture; private solid = new Uint8Array(W * ACROSS * W * DOWN * 4); private stale = true;
+  private tex: WebGLTexture; private solid = new Uint8Array(W * ACROSS * W * DOWN * 4); private stale = true; private peak = 0;
   private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private elevation: number;
   private tan: [number, number] = [1, 1]; private vp = new Float32Array(16); private w = 0; private h = 0; private aspect = 0;
-  private dist = 0; private rise = 0; private bg: V3; private ground8 = new Float32Array(64); private left = [0, 0, 0];
+  /** The tower's outline the camera is fitted to, and the one it is easing from. */
+  private tops: V3[] = AROUND.map((): V3 => [0, 0, 0]); private was = this.tops; private fitted = 1;
+  private bg: V3; private ground8 = new Float32Array(64);
+  private lit = new Float32Array(64); private glow = new Float32Array(64);
+  /** Set when the phone asks for less motion: pieces and visitors then fade in where they stand. */
+  reduceMotion = false;
 
   constructor(gl: GL, private opts: { bg: string; elevation?: number; cutout?: boolean }) {
     this.gl = gl; this.bg = linear(opts.bg);
-    this.elevation = opts.elevation ?? 1.02; this.view = new Orbit(this.elevation, SIDE);
+    this.elevation = opts.elevation ?? 1.08; this.view = new Orbit(this.elevation, SIDE);
     this.ground = this.program(groundVert, groundFrag); this.piece = this.program(pieceVert, pieceFrag);
     this.quad = gl.createVertexArray()!;
     gl.bindVertexArray(this.quad);
@@ -60,8 +76,8 @@ export class TowerScene {
     }
     gl.bindVertexArray(null);
     this.tex = gl.createTexture()!;
-    const seat = (mesh: MeshName, size: number, at: V3, shown: boolean): Guest => ({ mesh, at, from: at, t: 1, sy: 1, vsy: 0, yaw: 0, size, shown });
-    this.guest = { lotong: seat('lotong', 2.1, [-7, TABLE, 15.1], true), frog: seat('frog', 2.0, [5.6, TABLE, 15], false), butterfly: seat('butterfly', 1.9, [0, 2, 15], false) };
+    const seat = (mesh: MeshName, size: number, at: V3, shown: boolean): Guest => ({ mesh, at, from: at, t: 1, a: 1, last: 1, size, shown });
+    this.guest = { lotong: seat('lotong', 2.1, HOME.lotong, true), frog: seat('frog', 2.0, HOME.frog, false), butterfly: seat('butterfly', 1.9, HOME.butterfly, false) };
     this.resize(gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
 
@@ -87,63 +103,99 @@ export class TowerScene {
     };
   }
 
-  /** Bring the table in line with the game. New pieces drop in one after another from the bottom up. */
+  /** Bring the table in line with the game. New pieces settle one after another, then the visitors move. */
   sync(s: Tower, draft: Piece[] = [], opts: { still?: boolean; visitors?: boolean } = {}) {
     MAPS[s.map].join('').split('').forEach((c, i) => { this.ground8[i] = 'LDG'.indexOf(c); });
-    this.left = [0, 1, 2].map((t) => FLOWERS_EACH - [...s.pieces, ...draft].filter((p) => p.k === 'flower' && p.c === t).length);
-    const want = new Map<string, { p: Piece; draft: boolean }>();
+    this.dirty = true;
+    const want = new Map<string, { p: Piece; draft: boolean }>(), before = this.items.size;
     for (const p of s.pieces) want.set(keyOf(p), { p, draft: false });
     for (const p of draft) want.set(keyOf(p), { p, draft: true });
     for (const k of this.items.keys()) if (!want.has(k)) { this.items.delete(k); this.stale = true; }
-    let wait = 0;
+    const added: Item[] = [];
     for (const [k, v] of want) {
       const old = this.items.get(k);
       if (old) { old.p = v.p; old.draft = v.draft; continue; }
-      this.items.set(k, { ...v, wait: opts.still ? 0 : wait, y: opts.still ? 0 : 2.4, vy: 0, sy: 1, vsy: 0, seed: (v.p.x * 7 + v.p.z * 13 + v.p.y * 3) % 17, landed: !!opts.still });
-      wait += 0.075; this.stale = true;
+      const it: Item = { ...v, t: opts.still ? 1 : 0, last: SETTLE, seed: (v.p.x * 7 + v.p.z * 13 + v.p.y * 3) % 17 };
+      this.items.set(k, it); added.push(it); this.stale = true;
     }
+    for (const it of added) it.last = Math.max(0.09, Math.min(SETTLE, RUN / added.length));
     const { lotong, frog, butterfly } = this.guest;
-    this.send(lotong, s.lotong ? world(s.lotong) : [-7, TABLE, 15.1], opts.still);
+    this.send(lotong, s.lotong ? world(s.lotong) : HOME.lotong, opts.still);
     lotong.shown = opts.visitors !== false;
-    for (const [g, spot, home] of [[frog, s.frog, [5.6, TABLE, 15]], [butterfly, s.butterfly, [0, 1.2, 15]]] as const) {
+    for (const [g, spot, home] of [[frog, s.frog, HOME.frog], [butterfly, s.butterfly, HOME.butterfly]] as const) {
       g.shown = s.guests && opts.visitors !== false;
-      const to = spot ? world(spot) : ([...home] as V3);
-      if (g === butterfly && spot) to[1] += 0.2;
-      this.send(g, to, opts.still);
+      const to: V3 = spot ? world(spot) : home;
+      this.send(g, g === butterfly && spot ? [to[0], to[1] + 0.2, to[2]] : to, opts.still);
     }
+    this.outline(before === 0 || !!opts.still, want.size < before / 2);
   }
   private send(g: Guest, to: V3, still?: boolean) {
     if (g.at.every((v, i) => Math.abs(v - to[i]) < 1e-3)) return;
-    g.from = still ? to : this.where(g); g.at = to; g.t = still ? 1 : 0; g.vsy += 4; this.stale = true;
+    const there = still || this.reduceMotion;
+    g.from = there ? to : this.where(g); g.at = to; g.t = there ? 1 : 0; g.a = still || !there ? 1 : 0;
+    g.last = 0.8 + 0.02 * Math.hypot(...g.at.map((v, i) => v - g.from[i]));
   }
-  /** Mid-hop position: a high arc from the old seat to the new one. */
+  /** Along one low arc. Going up it climbs first, coming down it sinks last, so it clears the bricks. */
   private where(g: Guest): V3 {
-    const t = g.t * g.t * (3 - 2 * g.t), up = Math.max(1.6, Math.abs(g.at[1] - g.from[1]) * 0.6 + 1.6);
-    return [0, 1, 2].map((i) => g.from[i] + (g.at[i] - g.from[i]) * t + (i === 1 ? Math.sin(Math.PI * t) * up : 0)) as V3;
+    const t = ease(g.t), up = g.at[1] > g.from[1] ? 1 - (1 - t) ** 2 : t * t;
+    return [0, 1, 2].map((i) => g.from[i] + (g.at[i] - g.from[i]) * (i === 1 ? up : t) + (i === 1 ? Math.sin(Math.PI * t) * 0.7 : 0)) as V3;
   }
-  poke() { const g = this.guest.lotong; g.vsy -= 6; }
+  /** Light the rim of the holes a staircase may start from. Null for none. */
+  setHoles(allowed: { x: number; z: number }[] | null) {
+    this.glow.fill(0); this.dirty = true;
+    for (const { x, z } of allowed ?? []) this.glow[(z / SPAN) * 8 + x / SPAN] = 1;
+  }
+  resize(w: number, h: number) {
+    if (!w || !h || (w === this.w && h === this.h)) return;
+    this.w = w; this.h = h; this.aspect = w / h; this.dirty = true; this.frame();
+  }
 
-  resize(w: number, h: number) { if (w && h) { this.w = w; this.h = h; this.aspect = w / h; if (!this.dist) this.frame(1); } }
-
-  /** Back the camera off until the tray, its visitors and the whole tower are in view, easing toward it. The player's own moves are never eased. */
-  private frame(ease: number) {
+  /** Note how far out the tower now reaches. Undoing a step never pulls the camera back in. */
+  private outline(now: boolean, fresh: boolean) {
+    const pts: V3[] = [];
+    for (const { p } of this.items.values()) {
+      const top = (p.y + (p.k === 'tall' ? 3 : 1)) * LEVEL + 0.3;
+      for (const far of p.k === 'bridge' ? [0, SPAN] : [0]) pts.push([p.x - MID + DX[p.d ?? 0] * far, top, p.z - MID + DZ[p.d ?? 0] * far]);
+    }
+    for (const g of Object.values(this.guest)) if (g.shown && g.at[1] > 0.5) pts.push([g.at[0], g.at[1] + (g.mesh === 'lotong' ? 2.7 : 1.1), g.at[2]]);
+    const held = this.seen(), next = AROUND.map((d, i): V3 => {
+      let best: V3 = now || fresh ? [0, 0, 0] : this.tops[i];
+      for (const p of pts) { const q: V3 = [p[0] + d[0] * 0.55, p[1], p[2] + d[2] * 0.55]; if (dot(q, d) > dot(best, d)) best = q; }
+      return best;
+    });
+    const at = this.place(held), to = this.place(next), moves = Math.abs(at.back - to.back) + Math.abs(at.aim - to.aim) > 1e-3;
+    // When the camera has to back off, it goes far enough to stay put for a good while.
+    this.tops = moves && !now && !fresh ? next.map(([x, y, z]): V3 => [x, y + HEADROOM, z]) : next;
+    this.was = held; this.fitted = now || this.reduceMotion || !moves ? 1 : 0;
+  }
+  private seen() { const t = ease(this.fitted); return t === 1 ? this.tops : this.tops.map((p, i) => p.map((v, j) => this.was[i][j] + (v - this.was[i][j]) * t) as V3); }
+  private need(pts: V3[]): Need {
+    const [tx, ty] = this.tan, { right, up, fwd } = this.look, n: Need = { back: 0, hi: -1e9, lo: 1e9 };
+    for (const p of pts) {
+      const f = dot(p, fwd), u = dot(p, up);
+      n.back = Math.max(n.back, Math.abs(dot(p, right)) / (tx * 0.985) - f);
+      n.hi = Math.max(n.hi, u - ty * 0.985 * f); n.lo = Math.min(n.lo, u + ty * 0.985 * f);
+    }
+    return n;
+  }
+  /** Where the camera stands for the tray to fill the view. The tower only counts once it would stick out. */
+  private place(tops: V3[]) {
+    const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]): V3[] => [[a * (SIDE + 0.25), 0, b * (SIDE + 0.25)], [a * SIDE, -0.7, b * SIDE]]);
+    if (!this.opts.cutout) pts.push([HOME.lotong[0], HOME.lotong[1], 15.8], [HOME.frog[0], HOME.frog[1], 15.8]);
+    const tray = this.need(pts), all = this.need([...pts, ...tops]), ty = this.tan[1] * 0.985;
+    const back = Math.max(all.back, (all.hi - all.lo) / (2 * ty));
+    return { back, aim: Math.max(all.hi - ty * back, Math.min(all.lo + ty * back, (tray.hi + tray.lo) / 2)) };
+  }
+  /** Set the camera. Turning and tilting act at once; only a growing tower is eased, by `outline`. */
+  private frame() {
     const v = this.view, ty = Math.tan(0.15);
     this.look = axes(this.yaw + v.yaw, this.elevation + v.tilt); this.tan = [ty * this.aspect, ty];
-    let peak = 2;
-    for (const { p } of this.items.values()) peak = Math.max(peak, (p.y + (p.k === 'tall' ? 3 : 1)) * LEVEL + 1);
-    const pts: V3[] = [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]): V3[] => [[a * (SIDE - 0.1), 0, b * (SIDE - 0.1)], [a * 6, peak, b * 6]]);
-    if (!this.opts.cutout) pts.push([-7, TABLE, 15.6], [5.6, TABLE, 15.6]);
-    // Centre vertically on what is there, then find the distance every point needs.
-    const { up, fwd } = this.look, lift = (by: number) => up.map((c) => c * by) as V3;
-    const ups = pts.map((p) => dot(p, up)), rise = (Math.max(...ups) + Math.min(...ups)) / 2;
-    this.dist += (reach(pts, lift(rise), this.look, this.tan) * 1.005 - this.dist) * ease;
-    this.rise += (rise - this.rise) * ease;
-    const aim = lift(this.rise), d = this.dist / v.zoom;
-    this.eye = [aim[0] + v.x - fwd[0] * d, aim[1] - fwd[1] * d, aim[2] + v.z - fwd[2] * d];
+    const { up, fwd } = this.look, { back, aim } = this.place(this.seen()), d = back / v.zoom;
+    this.eye = [up[0] * aim + v.x - fwd[0] * d, up[1] * aim - fwd[1] * d, up[2] * aim + v.z - fwd[2] * d];
     // Tall screens push the camera a long way back, so the depth range travels with it.
     viewProjection(this.vp, this.eye, this.look, this.tan, Math.max(2, d - 45), d + 45);
   }
-  reframe() { this.frame(0); }
+  reframe() { this.frame(); }
   /** Where a touch (0..1 across the view) lands on the ground. */
   pick(u: number, v: number) { return onGround(u, v, this.eye, this.look, this.tan); }
   /** For drawing things over the scene on the UI thread. */
@@ -152,48 +204,45 @@ export class TowerScene {
   project(s: Spot) { return onScreen(this.vp, ...world(s)); }
 
   step(dtReal: number) {
-    const total = Math.min(dtReal, 1 / 20), n = Math.max(1, Math.ceil(total / (1 / 120))), dt = total / n;
-    this.calm = true;
-    for (let i = 0; i < n; i++) this.sub(dt);
-    this.view.step(total);
-    this.frame(1 - Math.exp(-total * 7));
+    const dt = Math.min(dtReal, 1 / 20);
+    this.calm = this.move(dt);
+    if (!this.calm) this.dirty = true;
+    for (let i = 0; i < 64; i++) {
+      const by = this.glow[i] - this.lit[i];
+      if (by) { this.lit[i] = Math.abs(by) < 0.01 ? this.glow[i] : this.lit[i] + Math.sign(by) * Math.min(Math.abs(by), dt / 0.15); this.dirty = true; }
+    }
+    this.view.step(this.reduceMotion ? 9 : dt);
+    this.frame();
   }
   settled() { return this.calm; }
-  private sub(dt: number) {
-    this.time += dt;
+  /** One thing at a time: the camera if it must, then each piece, then each visitor. True when all is still. */
+  private move(dt: number) {
+    if (this.fitted < 1) { this.fitted = Math.min(1, this.fitted + dt / REFIT); return false; }
     for (const it of this.items.values()) {
-      if (it.wait > 0) { it.wait -= dt; this.calm = false; continue; }
-      if (it.y > 0 || it.vy !== 0) {
-        this.calm = false;
-        it.vy -= 42 * dt; it.y += it.vy * dt;
-        if (it.y <= 0) {
-          it.y = 0; it.vsy -= Math.min(7, -it.vy * 0.5); it.vy = 0;
-          if (!it.landed) { it.landed = true; this.stale = true; this.puff(it.p); this.onLand?.(it.p.k); }
-        }
-      }
-      it.vsy += (320 * (1 - it.sy) - 11 * it.vsy) * dt; it.sy = Math.max(0.6, Math.min(1.35, it.sy + it.vsy * dt));
+      if (it.t >= 1) continue;
+      if (it.t === 0) this.stale = true;
+      it.t = Math.min(1, it.t + dt / it.last);
+      if (it.t === 1) { this.stale = true; this.onLand?.(it.p.k); }
+      return false;
     }
     for (const g of Object.values(this.guest)) {
-      if (g.t < 1) { this.calm = false; g.t = Math.min(1, g.t + dt / 0.75); if (g.t === 1) { g.vsy -= 6; this.stale = true; } }
-      g.vsy += (190 * (1 - g.sy) - 7 * g.vsy) * dt; g.sy = Math.max(0.6, Math.min(1.4, g.sy + g.vsy * dt));
+      if (g.t >= 1 && g.a >= 1) continue;
+      g.t = Math.min(1, g.t + dt / g.last); g.a = Math.min(1, g.a + dt / SETTLE);
+      return false;
     }
-    this.crumbs = this.crumbs.filter((c) => { c.vy -= 9 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.r -= dt * 0.22; return c.r > 0.01; });
-  }
-  private puff(p: Piece) {
-    for (let i = 0; i < 5 && this.crumbs.length < 60; i++) {
-      const a = Math.random() * 7, far = p.k === 'bridge' && i % 2 ? SPAN : 0;
-      this.crumbs.push({ x: p.x - MID + DX[p.d ?? 0] * far + Math.cos(a) * 0.45, y: p.y * LEVEL + 0.1, z: p.z - MID + DZ[p.d ?? 0] * far + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.6, vy: 1.4 + Math.random(), vz: Math.sin(a) * 1.6, r: 0.10 + Math.random() * 0.06 });
-    }
+    return true;
   }
 
   /** Shadows come from a small texture of what is solid where. */
   private upload() {
     const gl = this.gl, a = this.solid, row = W * ACROSS;
-    const g = gridOf({ pieces: [...this.items.values()].filter((i) => i.landed).map((i) => i.p), lotong: null, frog: null, butterfly: null });
+    // A piece still settling throws half a shadow.
+    const solid = (from: number) => gridOf({ pieces: [...this.items.values()].filter((i) => i.t >= from).map((i) => i.p), lotong: null, frog: null, butterfly: null });
+    const full = solid(1), part = solid(1e-6); this.peak = 0;
     a.fill(0);
     for (let y = 0; y < ACROSS * DOWN; y++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      const v = g[(y * N + z) * N + x];
-      if (v) a[(((y / ACROSS) | 0) * W + z + 2) * row * 4 + ((y % ACROSS) * W + x + 2) * 4] = v === 3 ? 150 : 255;
+      const i = (y * N + z) * N + x, v = part[i];
+      if (v) { a[(((y / ACROSS) | 0) * W + z + 2) * row * 4 + ((y % ACROSS) * W + x + 2) * 4] = (v === 3 ? 150 : 255) * (full[i] ? 1 : 0.5); this.peak = y + 1; }
     }
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, row, W * DOWN, 0, gl.RGBA, gl.UNSIGNED_BYTE, a);
@@ -212,7 +261,10 @@ export class TowerScene {
 
   render() {
     const gl = this.gl;
-    if (!this.dist) return;
+    if (!this.w) return;
+    // A still board is not drawn again, only refreshed now and then in case the screen lost it.
+    if (!this.dirty && ++this.idle < 30 && this.vp.every((v, i) => v === this.drawn[i])) return;
+    this.dirty = false; this.idle = 0; this.drawn.set(this.vp);
     gl.viewport(0, 0, this.w, this.h);
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
     gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -221,37 +273,32 @@ export class TowerScene {
     for (const q of [this.ground, this.piece]) {
       gl.useProgram(q.p);
       q.set('Matrix4fv', 'uViewProj', false, this.vp); q.set('3f', 'uEye', ...this.eye); q.set('3f', 'uBg', ...this.bg);
-      q.set('1f', 'uTime', this.time); q.set('1i', 'uSolid', 0);
+      q.set('1f', 'uPeak', this.peak * LEVEL); q.set('1i', 'uSolid', 0);
     }
     const g = this.ground;
     gl.useProgram(g.p); gl.disable(gl.CULL_FACE);
     g.set('3f', 'uRight', ...this.look.right); g.set('3f', 'uUp', ...this.look.up); g.set('3f', 'uFwd', ...this.look.fwd);
-    g.set('2f', 'uTan', ...this.tan); g.set('4fv', 'uMap[0]', this.ground8);
+    g.set('2f', 'uTan', ...this.tan); g.set('4fv', 'uMap[0]', this.ground8); g.set('4fv', 'uLit[0]', this.lit);
     gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.useProgram(this.piece.p); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     const rows: Record<string, number[]> = { block: [], tall: [], bridge: [], sprout: [], fern: [], pot: [] };
-    for (const { p, wait, y, sy, draft, seed } of this.items.values()) {
-      if (wait > 0) continue;
-      const leaf = p.k === 'flower';
-      rows[leaf ? LEAF[p.c] : p.k].push(p.x - MID, p.y * LEVEL + y, p.z - MID, 1, p.k === 'bridge' ? (p.d! * Math.PI) / 2 : leaf ? seed : 0, sy, 0, 0, leaf ? p.c : (seed * 3 + p.y) % 4, draft ? 1 : 0, seed, 0);
+    let fading = false;
+    for (const { p, t, draft, seed } of this.items.values()) {
+      if (!t) continue;
+      if (t < 1) fading = true;
+      const leaf = p.k === 'flower', y = this.reduceMotion ? 0 : DROP * (1 - t) ** 3;
+      rows[leaf ? LEAF[p.c] : p.k].push(p.x - MID, p.y * LEVEL + y, p.z - MID, 1, p.k === 'bridge' ? (p.d! * Math.PI) / 2 : leaf ? seed : 0, 1, 0, 0, leaf ? p.c : (seed * 3 + p.y) % 4, draft ? 1 : 0, Math.min(1, t * 1.6), 0);
     }
-    // What is still unplanted grows in the hedge, so you can see how much of each is left.
-    const seen = [0, 0, 0];
-    for (let i = 0; i < 48; i++) {
-      const c = [0, 2, 1][i % 3]; if (seen[c]++ >= this.left[c]) continue;
-      const u = -11.2 + (i % 12) * 2.0, [x, z] = [[u, -12.2], [12.2, u], [-u, 12.2], [-12.2, -u]][Math.floor(i / 12)];
-      rows[LEAF[c]].push(x, 0, z, c === 2 ? 0.95 : 1.05 + 0.12 * Math.sin(i * 5), i * 1.7, 1 + 0.3 * Math.sin(i * 3.1) ** 2, 0.02 * Math.sin(this.time * 1.4 + i), 0, c, 0, i, 0);
-    }
+    const guests = Object.values(this.guest).filter((g) => g.shown);
+    if (fading || guests.some((g) => g.a < 1)) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
+    this.batch('ball', [0, 1, 2, 3].flatMap((k) => PAWS.flatMap(([x, z, size, tall]) => [x * (k & 1 ? 1 : -1), 0, z * (k & 2 ? 1 : -1), size, 0, tall, 0, 0, 0, 0, 1, 0])));
     for (const k of ['block', 'tall', 'bridge', ...LEAF] as const) this.batch(k, rows[k]);
-    for (const [name, v] of Object.entries(this.guest)) {
-      if (!v.shown) continue;
-      const [x, y, z] = this.where(v), bob = name === 'butterfly' ? Math.sin(this.time * 2.6) * 0.16 : 0;
-      const breathe = 1 + 0.018 * Math.sin(this.time * 2.1), lean = Math.sin(this.time * 1.3) * 0.02;
-      const yaw = this.yaw + this.view.yaw + (name === 'frog' ? -0.35 : 0.15); // always half turned to whoever is looking
-      this.batch(v.mesh, [x, y + bob, z, v.size, -yaw, v.sy * breathe, lean, 0, 0, 0, 0, 0]);
+    for (const g of guests) {
+      const yaw = this.yaw + this.view.yaw + (g.mesh === 'frog' ? -0.35 : 0.15); // always half turned to whoever is looking
+      this.batch(g.mesh, [...this.where(g), g.size, -yaw, 1, 0, 0, 0, 0, g.a, 0]);
     }
-    if (this.crumbs.length) this.batch('ball', this.crumbs.flatMap((c) => [c.x, c.y, c.z, c.r * 2, 0, 1, 0, 0, 0, 0, 0, 0]), 6);
+    gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.flush();
     gl.endFrameEXP?.();

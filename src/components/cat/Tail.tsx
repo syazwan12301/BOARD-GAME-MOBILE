@@ -1,16 +1,17 @@
 import { useEffect } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+import { move } from '../motion';
 import { coats, type CoatName } from './coats';
 
-/** A tail that swishes from its root (bottom centre). 44 x 56 box. */
+const REST = 8;
+/** A tail that sways slowly from its root (bottom centre), or rests when `still`. 44 x 56 box. */
 export function Tail({ coat, style, still, size = 44 }: { coat: CoatName; style?: StyleProp<ViewStyle>; still?: boolean; size?: number }) {
   const c = coats[coat];
-  const r = useSharedValue(-7);
+  const r = useSharedValue(REST);
   useEffect(() => {
-    r.value = still ? withTiming(14, { duration: 500 })
-      : withRepeat(withTiming(11, { duration: 1100, easing: Easing.inOut(Easing.sin) }), -1, true);
+    r.value = still ? withTiming(REST, move.settle) : withRepeat(withTiming(-3, move.sway), -1, true);
   }, [still, r]);
   const anim = useAnimatedStyle(() => ({ transform: [{ rotate: `${r.value}deg` }] }));
   const tip = c.pattern === 'tuxedo' ? c.muzzle : c.dark;

@@ -76,6 +76,8 @@ export function swaps(res: Four, cost: readonly number[]): { give: Four; get: Fo
   }
   return { give, get };
 }
+/** What two others to give up when a hatchling's food is missing. Null when there is no need, or not enough. */
+export const forFood = (k: Keeper, f: Fx): { give: Four; get: Four } | null => (f.t !== 'cache' || f.free || f.r === undefined || k.res[f.r] ? null : swaps(k.res, RES.map((r) => (r === f.r ? 1 : 0))));
 /** Two of anything for one of another kind, whenever you like. */
 export function exchange(s: Hill, who: number, a: Res, b: Res, to: Res): Hill {
   const n = clone(s), res = n.keepers[who].res;
@@ -136,7 +138,7 @@ export function legal(s: Hill): Pick[] {
         case 'egg': return [...(f.at === 'here' && task.at ? nests(task.at.c).filter((p) => p.k === 'room' && p.i === task.at!.i) : nests(f.at === 'cave' ? task.at?.c : undefined)), skip];
         case 'cache': {
           // First what, then where, when there is a choice of either.
-          const kinds = RES.filter((r) => (f.r === undefined || r === f.r) && (f.free || k.res[r] > 0));
+          const kinds = RES.filter((r) => (f.r === undefined || r === f.r) && (f.free || k.res[r] > 0 || !!forFood(k, f)));
           return kinds.length ? [...kinds.map((r): Pick => ({ k: 'res', r })), skip] : [skip];
         }
         case 'tuck': return f.deck ? [...homes(() => true), skip] : [...hand('dragon'), skip];
@@ -283,7 +285,7 @@ function auto(s: Hill): boolean {
       done(); s.round++;
       for (const of of DECKS) { s.heap[of].push(...s.show[of]); s.show[of] = []; }
       refill(s);
-      for (const p of s.keepers) { p.coins += 6; p.walks = [0, 0, 0]; p.passed = false; }
+      for (const p of s.keepers) { for (const { r } of rooms(p)) r.fresh = false; p.coins += 6; p.walks = [0, 0, 0]; p.passed = false; }
       const from = s.start; s.start = s.turn = (s.start + 1) % s.keepers.length;
       queue(s, [...order(s, from).map((i): Task => ({ t: 'fx', who: i, fx: { t: 'egg', n: 1 } })), { t: 'turn', who: s.start }]);
       return true;
@@ -440,7 +442,9 @@ function act(s: Hill, p: Pick) {
       }
       if (f.t === 'egg') { if (p.k === 'room') k.rooms[p.c][p.i].eggs++; if (p.k === 'nest') k.nest++; fewer(task); }
       if (f.t === 'cache' && p.k === 'res') {
+        const w = forFood(k, f);
         fewer(task);
+        if (w) k.res = k.res.map((v, r) => v - w.give[r] + w.get[r]) as Four;
         if (!f.free) k.res[p.r]--;
         if (f.here && task.at) store(s, who, task.at, p.r); else s.stack.push({ t: 'spot', who, r: p.r });
       }

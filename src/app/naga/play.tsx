@@ -13,7 +13,7 @@ import { Txt } from '../../components/Txt';
 import { decide } from '../../games/naga/ai';
 import { dragons, goals, paths } from '../../games/naga/cards';
 import { priceText, text, upper } from '../../games/naga/describe';
-import { asked, choose, dug, eggsOf, exchange, filled, legal, newHill, RES, ROUNDS, swaps, tally, winners } from '../../games/naga/engine';
+import { asked, choose, dug, eggsOf, exchange, filled, forFood, legal, newHill, RES, ROUNDS, swaps, tally, winners } from '../../games/naga/engine';
 import { crew, EDGE, FADED, INK, PARCH, SHEET } from '../../games/naga/look';
 import type { Deck, Hill, Pick, Res, Task } from '../../games/naga/types';
 import { Board, type Open, type Tab } from '../../games/naga/ui/Board';
@@ -59,6 +59,8 @@ function prompt(s: Hill, t: Task): string {
       if (f.t === 'res') return `Take ${f.n > 1 ? `${f.n} resources` : 'any resource'}. Tap below.`;
       if (f.t === 'card') return `Draw ${f.n > 1 ? `${f.n} ${f.of} cards` : `a ${f.of} card`}${f.from === 'show' ? ' from the display' : ', from the display or the deck'}.`;
       if (f.t === 'egg') return `Lay ${f.n > 1 ? `${f.n} eggs` : 'an egg'}. Tap a dragon with a free nest${f.at ? '' : ', or the nests in your camp'}.`;
+      const w = forFood(s.keepers[t.who], f);
+      if (w && f.t === 'cache') return `Trade ${w.give.flatMap((n, r) => (n ? [`${n} ${RESNAME[r]}`] : [])).join(' and ')} for 1 ${RESNAME[f.r!]} to feed the hatchling?`;
       if (f.t === 'cache') return f.free ? 'Choose a resource to cache.' : `You may cache ${f.n > 1 ? `${f.n} of your resources` : 'one of your resources'}.`;
       if (f.t === 'tuck') return f.deck ? 'Tuck the top card under which dragon?' : `You may tuck ${f.n > 1 ? `${f.n} dragon cards` : 'a dragon card'}. Tap ${f.n > 1 ? 'them' : 'it'} in your hand.`;
       if (f.t === 'dig') return 'Excavate for nothing. Tap a cave card, then a cave.';

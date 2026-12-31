@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide } from './ai.ts';
 import { caves, dragons, goals, guildPath, guilds, mulberry } from './cards.ts';
-import { asked, choose, count, digEggs, dug, eggsOf, exchange, filled, legal, newHill, order, rooms, squaresFor, swaps, tally, winners } from './engine.ts';
+import { asked, choose, count, digEggs, dug, eggsOf, exchange, filled, forFood, legal, newHill, order, rooms, squaresFor, swaps, tally, winners } from './engine.ts';
 import type { Dragon, Four, Fx, Hill, Pick, Task } from './types.ts';
 
 /** A game past its opening choices, with `who` to act and a known hand. */
@@ -130,6 +130,26 @@ test('hatchlings: a gift for every bite wherever it comes from, and one present 
   }
   const gift = d.bite![0] as Extract<Fx, { t: 'res' }>;
   if (gift.r !== undefined) assert.equal(s.keepers[s.turn].res[gift.r], 4);
+});
+test('hatchlings: two others can be traded for the food on the spot, and it may be turned down', () => {
+  const id = find((d) => d.food === 3 && d.homes.includes(2) && d.bite![0].t === 'card');
+  const at = (res: Four) => choose(edit(ready(), (n) => { const k = me(n); put(n, 2, id); k.res = res; k.guild = 0; n.show.cave = []; n.decks.cave = []; n.heap.cave = []; }), { k: 'walk', c: 2 });
+  let s = at([1, 1, 0, 0]);
+  const who = s.turn, f: Fx = { t: 'cache', n: 1, r: 3, here: true };
+  assert.deepEqual(forFood(s.keepers[who], f), { give: [1, 1, 0, 0], get: [0, 0, 0, 1] });
+  assert.deepEqual(legal(s), [{ k: 'res', r: 3 }, { k: 'skip' }]);
+  const no = choose(s, { k: 'skip' });
+  assert.deepEqual(no.keepers[who].res, [1, 1, 0, 0]);
+  s = choose(s, { k: 'res', r: 3 });
+  assert.deepEqual([s.keepers[who].res, s.keepers[who].rooms[2][0].cache, s.keepers[who].rooms[2][0].bites], [[0, 0, 0, 0], [0, 0, 0, 1], 1]);
+  assert.equal(at([1, 0, 0, 0]).keepers[who].rooms[2][0].bites, 0); // one is not enough
+  assert.equal(forFood({ ...s.keepers[who], res: [2, 0, 0, 1] }, f), null); // no need
+});
+test('a dragon that moves in while a round ends is awake in the next one', () => {
+  const s = edit(ready(), (n) => { put(n, 0, quiet); me(n).rooms[0][0].fresh = true; for (const k of n.keepers) k.passed = k !== me(n); n.stack = [{ t: 'dawn', who: n.start }, { t: 'order', who: n.turn, first: [], second: [] }]; });
+  const who = s.turn, n = choose(s, { k: 'first' });
+  assert.equal(n.round, 1);
+  assert.equal(n.keepers[who].rooms[0][0].fresh, false);
 });
 test('covering a dragon tucks it and hands everything over, eggs only as far as they fit', () => {
   const big = find((d) => d.nests >= 3 && d.homes.includes(0)), small = find((d) => d.nests === 1 && d.homes.includes(0) && d.when === 'end' && d.id !== big);

@@ -1,6 +1,6 @@
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bubble } from '../../components/Bubble';
@@ -76,6 +76,7 @@ export default function Play() {
   const { level } = first;
   const [state, setState] = useState<Tower>(first.state);
   const [beat, setBeat] = useState<Beat | null>(null);
+  const [note, setNote] = useState<Beat | null>(null); // the last beat, left standing while the next person thinks
   const [said, setSaid] = useState(''); // the line before, which stays up until there is something new to say
   const [path, setPath] = useState<Path | null>(null);
   const [save, setSave] = useState(false); // build with single blocks and keep the tall ones
@@ -93,7 +94,7 @@ export default function Play() {
 
   const cheer = (s: Tower) => play(!solo || s.players[winners(s)[0]].seat === 'person' ? 'win' : 'lose');
   const commit = (s: Tower, line?: string, got?: Stock) => {
-    calm.current = false; setState(s); setPath(null); setSave(false); setLeaf(null);
+    calm.current = false; setState(s); setPath(null); setSave(false); setLeaf(null); setNote(null);
     setBeat(line ? { turn: state.turn, line, got } : null); if (line) setSaid(line);
     // Only Android and the web read out text that changes by itself.
     if (line && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(line);
@@ -115,6 +116,7 @@ export default function Play() {
   /** Only ask when there is something to choose. */
   const deliver = (s: Tower) => (choosing(s) ? commit(s) : take(s, pickBlocks(s)));
 
+  const hurry = useRef<(() => void) | null>(null);
   const calm = useRef(true); // nothing on the board is moving
   const landed = useCallback(() => { calm.current = true; }, []);
   const act = useRef({ commit, deliver, cheer });
@@ -122,13 +124,15 @@ export default function Play() {
   useEffect(() => {
     if (!beat || !focused) return;
     let tries = 0, t: ReturnType<typeof setTimeout>;
-    // Read it, and let everything on the board come to rest, whichever takes longer.
+    // A person may go on as soon as the board is still, with the line left standing. Bots leave time to read it.
+    const next = state.phase !== 'over' && state.players[state.turn].seat === 'person';
     const end = () => {
       if (!calm.current && tries++ < 25) { t = setTimeout(end, 120); return; }
-      setBeat(null); if (state.phase === 'over') act.current.cheer(state);
+      setBeat(null); if (next) setNote(beat); if (state.phase === 'over') act.current.cheer(state);
     };
-    t = setTimeout(end, 1100 + beat.line.length * 14);
-    return () => clearTimeout(t);
+    t = setTimeout(end, next ? 250 : 700 + beat.line.length * 10);
+    hurry.current = () => { clearTimeout(t); end(); };
+    return () => { clearTimeout(t); hurry.current = null; };
   }, [beat, focused, state]);
 
   // A bot builds, then shops, then seats Lotong, with time to read each before the next.
@@ -152,7 +156,7 @@ export default function Play() {
         const s = collect(state, pickBlocks(state));
         go(s, s.ending && !state.ending ? 'The tray ran short. Last round!' : undefined);
       } else go(seatLotong(state, pickPerch(state)), `${who} moved Lotong.`);
-    }, state.phase === 'build' ? 900 : 60);
+    }, state.phase === 'build' ? 500 : 60);
     return () => clearTimeout(t);
   }, [beat, over, focused, state, level, me]);
 
@@ -164,7 +168,7 @@ export default function Play() {
   }, [building, state]);
 
   const draft = useMemo(() => (building && path ? plan(state, path) : null), [building, path, state]);
-  const step = (p: Path) => { play('tap'); setPath(p); setLeaf(null); };
+  const step = (p: Path) => { play('tap'); setPath(p); setLeaf(null); setNote(null); };
   const markers = useMemo((): Marker[] => {
     if (mine && state.phase === 'lotong') return perches(state).map((at) => ({ id: `p${at.x},${at.y},${at.z}`, at, kind: 'perch', label: `Seat Lotong on level ${at.y}, column ${at.x / SPAN + 1}, row ${at.z / SPAN + 1}`, onPress: () => act.current.commit(seatLotong(state, at)) }));
     if (!building || stuck) return [];
@@ -209,9 +213,10 @@ export default function Play() {
     : browsing ? open ? `Costs ${open.cost}, worth ${open.points} bananas.`
       : leaf.met ? `${name(leaf.seat)} ${name(leaf.seat) === 'You' ? 'hold' : 'holds'} ${sentence({ ...hand(state, leaf.seat), any: 0 })}.` : 'Tap a card to see what it brings, or the small cat for other shelves.'
     : !mine ? state.phase === 'build' ? `${crew[turn].name}’s turn.` : said
-    : state.phase === 'lotong' ? 'Seat Lotong on an arch end to block it, or leave him.'
+    : state.phase === 'lotong' ? note ? `${note.line} Now seat Lotong, or leave him.` : 'Seat Lotong on an arch end to block it, or leave him.'
     : !building ? ''
     : stuck ? 'Nothing fits this turn. Take your delivery and wait.'
+    : !path && note ? `${note.line} Your turn, pick a hole.${scarce(state) && ` ${scarce(state)}`}`
     : !path ? scarce(state) ? `Pick a hole. ${scarce(state)}` : 'Pick a hole. Its colour decides which cards you can take.'
     : !n ? markers.some((m) => m.kind === 'join') ? 'Now an arch. A yellow paw lands on the palace.' : 'Now an arch. Climb until one lands on the palace.'
     : ready ? `${n} ${n === 1 ? 'arch' : 'arches'}, joined to the palace. Climb on, or finish it.`
@@ -274,7 +279,7 @@ export default function Play() {
                 {browsing ? <Market cards={offers(state, leaf.tint)} width={dock.width} height={size.row} open={leaf.open} onPress={(c) => { play('card'); setLeaf({ ...leaf, open: leaf.open?.id === c.id ? null : c }); }} />
                   : shopping ? <Market cards={offers(state, state.built!.tint)} width={dock.width} height={size.row} picked={cart.cart.map((c) => c.card)} open={cart.open} left={cart.left} onPress={cart.toggle} />
                   : picking ? <Swaps arches={arches} onSwap={(i) => setSwap({ of: state, arches: arches.map((v, k) => (k === i ? !v : v)) })} />
-                  : <Basket hand={stock} guests={state.guests} got={beat?.turn === seat ? beat.got : undefined}
+                  : <Basket hand={stock} guests={state.guests} got={[beat, note].find((b) => b?.turn === seat)?.got}
                       keep={building && path && held.tall > 0 ? { on: save, flip: () => { play('tap'); setSave(!save); setPath({ ...path, save: !save }); } } : undefined}
                       onFrog={building && canInvite(state) ? () => { play('hop'); const s = invite(state); setState(s); setStore({ tower: { state: s, level } }); } : undefined} />}
               </Animated.View>
@@ -317,6 +322,7 @@ export default function Play() {
                 : null}
               </Animated.View>
             </View>
+            {beat && <Pressable accessibilityRole="button" accessibilityLabel="Go on" style={StyleSheet.absoluteFill} onPress={() => hurry.current?.()} />}
           </Animated.View>
         )}
       </View>

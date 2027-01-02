@@ -36,7 +36,7 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `src/games/kucing/three/` | Real-time 3D: soft-body physics, short plush coat shader, baked meshes |
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/games/tangga/` | Tangga Lotong, laid out the same way: `engine.ts`, `ai.ts`, `three/`, `ui/` |
-| `src/games/ular/` | Ular Tangga: `board.ts` (ladders and snakes), `engine.ts`, `three/` (every shape but the kitten is made in code), `ui/` |
+| `src/games/ular/` | Ular Tangga: `board.ts` (ladders and snakes), `engine.ts`, `anim/` (how the kittens move: pure poses over time), `three/` (every shape but the kitten is made in code), `ui/` |
 | `src/three/SceneView.tsx` | The view that runs every 3D scene |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/turntable.mjs <tmpDir>` | Renders both cats from four sides to check anatomy |
@@ -47,4 +47,5 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `scripts/bake-tower.mjs` | Rebuilds the bricks, sprouts and animals of Tangga Lotong |
 | `scripts/preview-dragons.mjs`, `scripts/preview-vfx.mjs` | Contact sheets of the dragons' acts and of the effects |
 | `scripts/preview-tower.mjs <tmpDir> [turns] [yaw] [--art]` | Renders a palace; `--art` rebuilds its home screen picture |
+| `scripts/bake-ular-kitten.mjs`, `scripts/preview-kitten.mjs` | Rebuild the jointed kitten of Ular Tangga, and a contact sheet of any of its movements |
 | `scripts/render-ular.mjs <tmpDir> digits\|hero\|board\|step` | The numbers on the quilt, the home screen picture, and previews of Ular Tangga |

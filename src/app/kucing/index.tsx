@@ -36,7 +36,7 @@ export default function Setup() {
     router.replace('/kucing/play');
   };
   // Taller phones get bigger cats.
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const k = Math.min(1.36, Math.max(1, (height - inset.top - inset.bottom) / 640));
   const at = levels.findIndex((l) => l.id === level), won = record[level];
   return (
@@ -68,7 +68,7 @@ export default function Setup() {
 
         {mode === 'duo' ? (
           <View style={{ marginTop: 28 * k }}>
-            <Bubble at={0.25}><Txt v="heading" style={{ textAlign: 'center' }}>Sit face to face. Oyen goes first.</Txt></Bubble>
+            <Bubble at={0.25}><Txt v="heading" style={{ textAlign: 'center' }}>{Math.min(width, height) >= 600 ? 'Sit face to face.' : 'Take turns.'} Oyen goes first.</Txt></Bubble>
             <Box peek={86 * k} style={{ marginTop: 6 }} frontStyle={{ flexDirection: 'row', height: 78 }}
               inside={seats.map((s, i) => (
                 <View key={s.name} style={{ flex: 1, alignItems: 'center' }}>

@@ -86,6 +86,8 @@ export default function Play() {
   };
 
   const w = Math.min(width, 700);
+  // A tablet lies between two people. A phone is passed from hand to hand, so there both sides read the same way up.
+  const tablet = Math.min(width, height) >= 600;
   const chrome = inset.top + inset.bottom + 58 + TRAY_HEIGHT * 2 + 12;
   const boardH = Math.min(w * 1.3, height - chrome);
 
@@ -96,7 +98,7 @@ export default function Play() {
     const title = !turn ? name : !person ? 'Bot is thinking' : mode === 'bot' ? 'Your turn' : `${name}'s turn`;
     return (
       <Tray owner={p} hand={view.hands[p]} title={title} active={turn && canAct && state.phase === 'place'} waiting={turn && !person}
-        selected={picked} onSelect={setKind} flipped={mode === 'duo' && p === 1}
+        selected={picked} onSelect={setKind} flipped={mode === 'duo' && p === 1 && tablet}
         grow={turn && growing ? {
           text: single ? 'Tap a kitten to grow up.' : 'Tap the three to graduate.',
           onConfirm: () => commit({ type: 'grow', option }),

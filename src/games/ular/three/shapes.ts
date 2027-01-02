@@ -171,6 +171,13 @@ export const tongueShape = (): Shape => {
   return { v: p.flatMap(([x, z]) => [x, 0, z, 0, 1, 0, 0, 0]), i: [0, 2, 1, 1, 2, 3, 2, 4, 3, 2, 6, 5, 2, 5, 4, 3, 4, 7, 3, 7, 8] };
 };
 
+/** A felt heart, standing up and facing you, about one across. */
+export const heartShape = (): Shape => {
+  const n = 22, v = [0, 0.05, 0, 0, 0.6, 0.8, 0, 0], i: number[] = [];
+  for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; v.push(0.5 * Math.sin(a) ** 3, (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 32, 0, 0, 0.6, 0.8, 0, 0); i.push(0, k + 1, ((k + 1) % n) + 1); }
+  return { v, i };
+};
+
 /** A snippet of cloth. */
 export const scrapShape = (): Shape => ({ v: [[-1, -1], [1, -0.8], [0.8, 1], [-0.9, 0.9]].flatMap(([x, z]) => [x * 0.13, 0, z * 0.1, 0, 1, 0, 0, 0]), i: [0, 2, 1, 0, 3, 2] });
 

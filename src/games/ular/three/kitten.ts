@@ -18,7 +18,8 @@ export const rig = {
 } as const;
 /** Bones in the order of the matrices. Legs go front +x, front -x, back +x, back -x. */
 export const BONES = ['hips', 'waist', 'chest', 'head', 'ear0', 'ear1', 'upper0', 'upper1', 'upper2', 'upper3', 'lower0', 'lower1', 'lower2', 'lower3', 'paw0', 'paw1', 'paw2', 'paw3', 'tail0', 'tail1', 'tail2', 'tail3'] as const;
-const HEAD = 3, EAR = 4, UPPER = 6, LOWER = 10, PAW = 14, TAIL = 18;
+export const HEAD = 3;
+const EAR = 4, UPPER = 6, LOWER = 10, PAW = 14, TAIL = 18;
 /** Numbers in the bone array: three rows of four for each bone. 66 vec4, well inside what every phone allows. */
 export const BONE_FLOATS = BONES.length * 12;
 
@@ -150,6 +151,9 @@ export function earRoot(side: number): V3 {
   const [u, v, w] = rig.ear, { c, tilt, s } = rig.head, k = cos(tilt), n = sin(tilt);
   return [u * side * s, (v * k + w * n) * s + c[1], (-v * n + w * k) * s + c[2]];
 }
+
+/** Where the tongue comes out, as sculpted, on the head's bone. */
+export const MOUTH: V3 = (() => { const v = -0.088, w = 0.19, { c, tilt, s } = rig.head; return [0, (v * cos(tilt) + w * sin(tilt)) * s + c[1], (-v * sin(tilt) + w * cos(tilt)) * s + c[2]]; })();
 
 /** What kitten.json holds, and its bytes ready for the two buffers. */
 export type Baked = { v: string; i: string };

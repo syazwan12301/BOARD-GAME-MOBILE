@@ -3,9 +3,10 @@ import { bytes } from '../../../three/bytes';
 import { axes, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
 import { program, type Program } from '../../../three/program';
 import type { GL } from '../../../three/SceneView';
+import { heap, heapSize, lying, refuse, wash, type Wash } from '../anim/cuddle';
 import { Follow } from '../anim/follow';
 import { climb as climbing, notice } from '../anim/ladder';
-import { bumped, cheer, clap, from, Idle, nope, ready, sitDown, sulk, waiting, watch } from '../anim/moods';
+import { bumped, cheer, clap, from, Idle, into, nope, ready, sitDown, sulk, waiting, watch } from '../anim/moods';
 import { add as lay, rest, type Act, type Moment, type Pose } from '../anim/pose';
 import { dismount, fright, mount, slide } from '../anim/slide';
 import { climb as rising, facing, hop, settle, shuffle } from '../anim/walk';
@@ -13,14 +14,16 @@ import { LADDERS, LAST, SNAKES, spot } from '../board';
 import { BLUSH, cloth, crew, THREAD } from '../look';
 import type { Step } from '../types';
 import digits from './digits.json';
-import { BONE_FLOATS, bones, kittenFrag, kittenVert, layout, loadKitten, STRIDE } from './kitten';
+import { BONE_FLOATS, bones, carried, HEAD, kittenFrag, kittenVert, layout, loadKitten, MOUTH, STRIDE } from './kitten';
 import sewn from './kitten.json';
 import { plainVert, quiltFrag, thingFrag } from './shaders';
-import { along, ballShape, corners, dieShape, floorAt, HALF, ladderShape, quiltShape, rails, scrapShape, shadeMap, snakeGirth, snakes, snakeShape, THICK, tongueShape, type Shape } from './shapes';
+import { along, ballShape, corners, dieShape, floorAt, heartShape, HALF, ladderShape, quiltShape, rails, scrapShape, shadeMap, snakeGirth, snakes, snakeShape, THICK, tongueShape, type Shape } from './shapes';
 
 type Mesh = { vao: WebGLVertexArrayObject; n: number };
 /** `pose` is what it holds or is acting out; `tail` adds what trails behind. `solo` is an act of its own beside the turn being played. */
-type Cat = { x: number; y: number; z: number; yaw: number; size: number; pose: Pose; up: boolean; tail: Follow; rows: Float32Array; eyes: [number, number]; stale: boolean; solo?: Solo };
+type Cat = { x: number; y: number; z: number; yaw: number; size: number; pose: Pose; up: boolean; tail: Follow; rows: Float32Array; eyes: [number, number]; stale: boolean; tongue: number; came: number; solo?: Solo };
+/** A heap of kittens on one square: how long until the next washing, or how far this one is. */
+type Love = { wait: number; t: number; who: number[]; wash?: Wash };
 type Solo = { act: Act; t: number; go?: (k: number, m: Moment) => void; then?: () => void };
 type Add = (t: number, go: Beat['go'], first?: () => void) => void;
 type Beat = { t: number; go: (k: number) => void; first?: () => void };
@@ -58,18 +61,18 @@ export class QuiltScene {
   private die = { r: times(spun([0, 1, 0], 0.5), faceUp[1]), p: [...DIE_AT] as V3, up: 1 };
   private awake = snakes.map(() => 0); private bulge = { snake: -1, s: 0 };
   private scraps: { p: V3; v: V3; spin: number; a: number; c: number }[] = [];
-  private idle = new Idle(Math.random); private held?: Pose[]; private bare = rest(); private dirty = true;
+  private idle = new Idle(Math.random); private clock = 0; private loves = new Map<number, Love>(); private hearts: { p: V3; t: number }[] = []; private held?: Pose[]; private bare = rest(); private dirty = true;
   private w = 0; private h = 0; private eye: V3 = [0, 1, 1]; private look: Axes = axes(0, 1); private tan: [number, number] = [1, 1]; private vp = new Float32Array(16);
   private bg: V3;
   private quilt: Program; private thing: Program; private cat: Program;
-  private mesh: { quilt: Mesh; table: Mesh; die: Mesh; tongue: Mesh; scrap: Mesh; kitten: Mesh; eye: Mesh; snakes: Mesh[]; ladders: Mesh[] };
+  private mesh: { quilt: Mesh; table: Mesh; die: Mesh; tongue: Mesh; scrap: Mesh; heart: Mesh; kitten: Mesh; eye: Mesh; snakes: Mesh[]; ladders: Mesh[] };
   private tex: WebGLTexture[];
 
   constructor(private gl: GL, private opts: { bg?: string; hero?: boolean } = {}) {
     this.bg = linear(opts.bg ?? BLUSH);
     this.quilt = program(gl, plainVert, quiltFrag); this.thing = program(gl, plainVert, thingFrag); this.cat = program(gl, kittenVert, kittenFrag);
     const far = 60, table: Shape = { v: [[-far, far], [far, far], [far, -far], [-far, -far]].flatMap(([x, z]) => [x, -THICK, z, 0, 1, 0, 0, 0]), i: [0, 1, 2, 0, 2, 3] };
-    this.mesh = { quilt: this.load(quiltShape()), table: this.load(table), die: this.load(dieShape()), tongue: this.load(tongueShape()), scrap: this.load(scrapShape()), kitten: this.loadKitten(), eye: this.load(ballShape()), snakes: snakes.map((q) => this.load(snakeShape(q))), ladders: rails.map((_, i) => this.load(ladderShape(i))) };
+    this.mesh = { quilt: this.load(quiltShape()), table: this.load(table), die: this.load(dieShape()), tongue: this.load(tongueShape()), scrap: this.load(scrapShape()), heart: this.load(heartShape()), kitten: this.loadKitten(), eye: this.load(ballShape()), snakes: snakes.map((q) => this.load(snakeShape(q))), ladders: rails.map((_, i) => this.load(ladderShape(i))) };
     gl.bindVertexArray(null);
     const ink = bytes(digits.px), glyphs = new Uint8Array(ink.length * 4); ink.forEach((v, i) => glyphs.fill(v, i * 4, i * 4 + 4));
     // Per square: cloth, print, which corner its number goes in, and the number.
@@ -112,24 +115,31 @@ export class QuiltScene {
   /** Is a touch, 0..1 across the view, on the die? */
   onDie(u: number, v: number) { const d = this.project(...this.die.p), e = this.project(this.die.p[0] + this.look.right[0] * DIE * 2.2, this.die.p[1], this.die.p[2] + this.look.right[2] * DIE * 2.2); return Math.hypot((u - d.u) * this.w, (v - d.v) * this.h) < Math.hypot((e.u - d.u) * this.w, (e.v - d.v) * this.h); }
 
-  /** Where pawn `who` stands on square `n` with the others where they are. */
+  /** Who shares square `n` with `who`, from the bottom up: whoever came first lies lowest. */
+  private heap(who: number, n: number, at = this.at): number[] { return n > 0 ? at.flatMap((v, i) => (v === n || i === who ? [i] : [])).sort((a, b) => this.came(a) - this.came(b)) : [who]; }
+  private came(i: number) { return this.cats[i]?.came ?? i; }
+  /** Where pawn `who` stands on square `n`, or lies if others are there too. */
   private stand(who: number, n: number, at = this.at): V3 {
     if (!n) return [-4.7 + who * 0.86, -THICK, FRONT - 0.05];
-    const here = at.flatMap((v, i) => (v === n || i === who ? [i] : [])), { x, z } = spot(n), k = here.indexOf(who), many = here.length;
-    const [dx, dz] = many === 1 ? [0, 0.1] : many === 2 ? [k ? 0.25 : -0.25, 0.1] : [k % 2 ? 0.25 : -0.25, k < 2 ? -0.16 : 0.3];
-    return [x + dx, floorAt(x + dx, z + dz), z + dz];
+    const { x, z } = spot(n), here = this.heap(who, n, at), k = here.indexOf(who); if (here.length < 2) return [x, floorAt(x, z + 0.1), z + 0.1];
+    const h = heap[k], low = Math.max(...[-0.2, 0.05, 0.3].flatMap((dz) => [-0.18, 0, 0.18].map((dx) => floorAt(x + dx, z + dz)))); // clear of any ladder or snake
+    return [x + h.x, low + h.y * heapSize(here.length), z + h.z];
   }
-  private size(n: number, at = this.at) { const many = n ? at.filter((v) => v === n).length : 1; return many > 2 ? 1 : many > 1 ? 1.2 : 1.75; }
-  /** Which way it looks at rest. On a shared square they turn a little away from each other, so no head hides another. */
-  private rests(who: number, n: number, at = this.at) { const here = n ? at.flatMap((v, i) => (v === n || i === who ? [i] : [])) : []; return here.length > 1 ? (here.indexOf(who) % 2 ? 0.3 : -0.3) : outward(n); }
+  private size(who: number, n: number, at = this.at) { const many = this.heap(who, n, at).length; return many > 1 ? heapSize(many) : 1.75; }
+  /** Which way it looks at rest. */
+  private rests(who: number, n: number, at = this.at) { const here = this.heap(who, n, at); return here.length > 1 ? heap[here.indexOf(who)].yaw : outward(n); }
+  /** How it holds itself when nothing happens; `up` when it is their turn. */
+  private ease(who: number, up = this.cats[who].up): Pose { const here = this.heap(who, this.at[who]); return here.length > 1 ? lying(here.indexOf(who), up) : up ? rest() : waiting(who); }
+  private shares(who: number) { return this.heap(who, this.at[who]).length > 1; }
 
   /** Show a position at once. `turn` is up on its feet, in a quiet ring; nobody is when -1. */
   sync(at: number[], turn: number) {
-    this.queue = []; this.t = 0; this.scraps = []; this.awake.fill(0); this.bulge.snake = -1; this.at = [...at]; this.mark = turn; this.idle.stop();
+    this.queue = []; this.t = 0; this.scraps = []; this.awake.fill(0); this.bulge.snake = -1; this.at = [...at]; this.mark = turn; this.idle.stop(); this.loves.clear(); this.hearts = []; this.cats = []; this.clock = at.length;
     this.cats = at.map((n, i) => {
       const [x, y, z] = this.stand(i, n), up = i === turn || (!!this.opts.hero && i % 2 === 0), tail = new Follow(); tail.calm = this.calm;
-      return { x, y, z, yaw: this.rests(i, n), size: this.size(n), pose: up ? rest() : waiting(i), up, tail, rows: new Float32Array(BONE_FLOATS), eyes: [0, 0], stale: true };
+      return { x, y, z, yaw: this.rests(i, n), size: this.size(i, n), pose: rest(), up, tail, rows: new Float32Array(BONE_FLOATS), eyes: [0, 0], stale: true, tongue: 0, came: i };
     });
+    this.cats.forEach((c, i) => { c.pose = this.ease(i); });
     this.dirty = true;
   }
   /** It is their turn: they get up, whoever just moved sits down. */
@@ -137,10 +147,10 @@ export class QuiltScene {
     this.mark = who; this.dirty = true; if (who < 0) return;
     this.cats.forEach((c, i) => { if (c.up !== (i === who)) this.rise(c, i, i === who); });
   }
-  private rise(c: Cat, i: number, up: boolean) { c.up = up; const act = up ? ready(waiting(i)) : sitDown(i); if (c.solo) c.solo.then = () => this.perform(c, act); else this.perform(c, act); }
+  private rise(c: Cat, i: number, up: boolean) { c.up = up; const act = this.shares(i) ? into(c.pose, this.ease(i)) : up ? ready(waiting(i)) : sitDown(i); if (c.solo) c.solo.then = () => this.perform(c, act); else this.perform(c, act); }
 
   /** Let a kitten act something out by itself, starting from however it holds itself now. */
-  private perform(c: Cat, act: Act, go?: Solo['go'], then?: () => void) { c.solo = { act: from(c.pose, act), t: 0, go, then }; }
+  private perform(c: Cat, act: Act, go?: Solo['go'], then?: () => void) { c.tongue = 0; c.solo = { act: from(c.pose, act), t: 0, go, then }; }
   /** One moment of an act, or only where it leads for those who asked for less motion. */
   private moment(c: Cat, act: Act, k: number): Moment { const m = this.calm ? { go: k, up: 0, pose: act.at(1).pose } : act.at(k); c.pose = m.pose; c.stale = true; return m; }
 
@@ -151,20 +161,21 @@ export class QuiltScene {
     const add: Add = (t, go, first) => this.queue.push({ t: this.calm ? Math.min(t, 0.22) : t, go, first }), c = this.cats[s.who];
     this.toss(s.n, add);
     add(0.16, () => {}, tell.rolled);
-    if (s.kind === 'stay') this.act(c, () => nope(s.who), add, undefined, () => { c.up = false; });
+    if (s.kind === 'stay') this.act(c, () => (this.shares(s.who) ? refuse(this.ease(s.who, false)) : nope(s.who)), add, undefined, () => { c.up = false; });
     if (s.kind !== 'order' && s.kind !== 'stay') {
+      this.cats[s.who].came = ++this.clock; // last to come, on top
       const far = s.to - s.from, end = this.at.map((v, i) => (i === s.who ? s.end : v)), home = () => this.stand(s.who, s.end, end);
       for (let n = s.from + 1; n <= s.to; n++) {
         const last = n === s.to, here = last && s.end === s.to;
-        this.hop(c, () => (here ? home() : this.middle(n, s.who)), { first: n === s.from + 1, last, index: n - s.from, size: () => (here ? this.size(n) : 1.75) }, add, tell, () => {
+        this.hop(c, () => (here ? home() : this.middle(n, s.who)), { first: n === s.from + 1, last, index: n - s.from, size: () => (here ? this.size(s.who, n) : 1.75) }, add, tell, () => {
           if (n === s.from + 1) { c.up = true; this.at[s.who] = -1; this.room(s.who); }
-          if (here) { this.at[s.who] = s.end; this.room(s.who); } else if (far > 1 && !last) this.at.forEach((v, i) => { if (v === n && i !== s.who && !this.cats[i].solo) this.perform(this.cats[i], bumped(c.x > this.cats[i].x ? 1 : -1, this.cats[i].pose)); });
+          if (here) { this.at[s.who] = s.end; this.room(s.who); } else if (far > 1 && !last) this.at.forEach((v, i) => { if (v === n && i !== s.who && !this.cats[i].solo && !this.shares(i)) this.perform(this.cats[i], bumped(c.x > this.cats[i].x ? 1 : -1, this.cats[i].pose)); });
         });
       }
       if (s.kind === 'ladder') this.ladder(c, s, home, add, tell);
       if (s.kind === 'snake') this.snake(c, s, home, add, tell);
       let yaw = 0, turn = 0, size = 0; // the weight settles and it looks up at you again
-      add(0.26, (k) => { this.moment(c, landing, k); c.yaw = yaw + turn * ease(k); c.size = mix(size, this.size(s.end), k); }, () => { yaw = c.yaw; turn = wrap(this.rests(s.who, s.end) - yaw); size = c.size; landing = s.kind === 'walk' ? settle(turn) : from(c.pose, { time: 0.26, at: () => ({ go: 1, up: 0, pose: rest() }) }, 0.2); });
+      add(0.26, (k) => { this.moment(c, landing, k); c.yaw = yaw + turn * ease(k); c.size = mix(size, this.size(s.who, s.end), k); }, () => { yaw = c.yaw; turn = wrap(this.rests(s.who, s.end) - yaw); size = c.size; landing = this.shares(s.who) ? from(c.pose, into(c.pose, lying(this.heap(s.who, s.end).indexOf(s.who)), 0.3)) : s.kind === 'walk' ? settle(turn) : from(c.pose, { time: 0.26, at: () => ({ go: 1, up: 0, pose: rest() }) }, 0.2); });
       let landing = settle();
       if (s.end === LAST) add(0.01, () => {}, () => this.won(s.who));
     }
@@ -174,10 +185,10 @@ export class QuiltScene {
   /** An act in the turn being played. It is made when its time comes, and carries on from the pose before it. */
   private act(c: Cat, make: () => Act, add: Add, go?: (k: number, m: Moment) => void, first?: () => void, smooth = 0.14) {
     let act: Act; const time = make().time;
-    add(time, (k) => { const m = this.moment(c, act, k); go?.(k, m); }, () => { c.solo = undefined; act = smooth ? from(c.pose, make(), smooth) : make(); first?.(); });
+    add(time, (k) => { const m = this.moment(c, act, k); go?.(k, m); }, () => { c.solo = undefined; c.tongue = 0; act = smooth ? from(c.pose, make(), smooth) : make(); first?.(); });
   }
-  /** A square's middle, for passing through, or behind whoever sits there. */
-  private middle(n: number, who: number): V3 { const { x, z } = spot(n), dz = this.at.some((v, i) => v === n && i !== who) ? -0.3 : 0.1; return [x, floorAt(x, z + dz), z + dz]; }
+  /** A square's middle, for passing through; behind whoever sits there, in front of a heap. */
+  private middle(n: number, who: number): V3 { const { x, z } = spot(n), there = this.at.filter((v, i) => v === n && i !== who).length, dz = there > 1 ? 0.46 : there ? -0.3 : 0.1; return [x, floorAt(x, z + dz), z + dz]; }
   private hop(c: Cat, to: () => V3, o: { first: boolean; last: boolean; index: number; size: () => number }, add: Add, tell: Tell, first: () => void) {
     let a: V3 = [0, 0, 0], b = a, yaw = 0, turn = 0, size = 0;
     const plan = () => {
@@ -222,15 +233,32 @@ export class QuiltScene {
     });
     this.act(c, dismount, add, (k, m) => { const e = m.go; c.x = mix(a[0], b[0], e); c.z = mix(a[2], b[2], e); c.y = mix(a[1], b[1], e) + m.up; this.awake[j] = 1 - ease(k); }, () => { a = [c.x, c.y, c.z]; b = home(); this.at[s.who] = s.end; this.room(s.who); }, 0);
   }
-  /** Everyone but `who` steps to their own place on the squares as they are now. Those who need not move only shy away. */
+  /** Everyone but `who` goes to their own place on the squares as they are now: into the heap, down it, or back on their feet. */
   private room(who: number) {
     this.cats.forEach((c, i) => {
       if (i === who || this.at[i] < 1) return;
-      const [x, y, z] = this.stand(i, this.at[i]), size = this.size(this.at[i]), a = { ...c }, dx = x - c.x, dz = z - c.z, turn = wrap(this.rests(i, this.at[i]) - c.yaw);
-      if (Math.hypot(dx, dz) < 0.05) { if (this.at[i] === this.at[who]) this.perform(c, bumped(1, waiting(i))); return; }
-      const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
-      this.perform(c, shuffle((dx * cs - dz * sn) / c.size, (dx * sn + dz * cs) / c.size), (k, m) => { c.x = mix(a.x, x, m.go); c.y = mix(a.y, y, m.go); c.z = mix(a.z, z, m.go); c.yaw = a.yaw + turn * ease(k); c.size = mix(a.size, size, k); }, () => this.perform(c, sitDown(i)));
+      const [x, y, z] = this.stand(i, this.at[i]), size = this.size(i, this.at[i]), a = { ...c }, dx = x - c.x, dz = z - c.z, turn = wrap(this.rests(i, this.at[i]) - c.yaw), fall = y < c.y - 0.1;
+      if (Math.hypot(dx, dz) < 0.05 && Math.abs(size - c.size) < 0.01) return;
+      const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), go = (k: number, m: Moment) => { c.x = mix(a.x, x, m.go); c.y = mix(a.y, y, fall ? ease(Math.max(0, k * 1.5 - 0.5)) : m.go); c.z = mix(a.z, z, m.go); c.yaw = a.yaw + turn * ease(k); c.size = mix(a.size, size, k); };
+      if (this.shares(i)) { const lie = into(c.pose, this.ease(i), fall ? 0.5 : 0.28); this.perform(c, { time: lie.time, at: (k) => ({ ...lie.at(k), go: ease(k) }) }, go); }
+      else this.perform(c, shuffle((dx * cs - dz * sn) / c.size, (dx * sn + dz * cs) / c.size), go, () => { if (!c.up) this.perform(c, sitDown(i)); });
     });
+  }
+  /** Whoever lies in a heap gets washed: soon after they have settled, then again after a rest. Not while one of them has somewhere to go. */
+  private love(dt: number) {
+    const heaps = new Map<number, number[]>(); this.at.forEach((n, i) => { if (n > 0 && !heaps.has(n) && this.shares(i)) heaps.set(n, this.heap(i, n)); });
+    for (const n of this.loves.keys()) if (!heaps.has(n)) this.loves.delete(n);
+    for (const [n, who] of heaps) {
+      let l = this.loves.get(n); if (!l || l.who.join() !== who.join()) this.loves.set(n, l = { wait: 0.5, t: 0, who });
+      if (l.wash) { // the kittens act it out by themselves; here are only the tongue and the heart
+        const was = l.t; l.t += dt; const w = l.wash;
+        who.forEach((i, k) => { const c = this.cats[i]; if (c.solo?.act.time === w.time) c.tongue = w.tongue(k, l.t); });
+        for (const h of w.hearts) if (was < h.t && l.t >= h.t && this.cats[who[h.from]].solo) { const c = this.cats[who[h.from]]; this.hearts.push({ p: [c.x + 0.24, c.y + 0.75 * c.size, c.z + 0.2], t: 0 }); }
+        if (l.t >= w.time) { l.wash = undefined; l.wait = 2.5 + Math.random() * 2.5; }
+      } else if (who.every((i) => !this.cats[i].solo) && !(this.queue.length && who.includes(this.mark)) && (l.wait -= dt) <= 0) {
+        l.wash = wash(who.map((i) => this.ease(i))); l.t = 0; who.forEach((i, k) => this.perform(this.cats[i], l.wash!.acts[k]));
+      }
+    }
   }
   /** One leap for the winner. The others clap or sulk, once. */
   private won(who: number) {
@@ -247,7 +275,7 @@ export class QuiltScene {
       this.die = { up: n, r: times(spun([0, 0, 1], a), end), p: [DIE_AT[0] + left, DIE_AT[1] + tip + air, DIE_AT[2] + away * (1 - e)] };
     }, () => this.cats.forEach((c, i) => {
       const to = (x: number) => wrap(Math.atan2(x - c.x, DIE_AT[2] - c.z) - c.yaw);
-      if (!c.solo) this.perform(c, watch(to(DIE_AT[0]), c.up ? rest() : waiting(i), to(DIE_AT[0] + run)));
+      if (!c.solo && !this.shares(i)) this.perform(c, watch(to(DIE_AT[0]), c.up ? rest() : waiting(i), to(DIE_AT[0] + run)));
     }));
   }
   /** Scraps of cloth come down once over the winner. */
@@ -271,6 +299,8 @@ export class QuiltScene {
       for (const s of this.scraps) { s.v[1] -= 5 * dt; if (s.v[1] < -1.3) s.v[1] = -1.3; s.v[0] *= 1 - 0.8 * dt; s.v[2] *= 1 - 0.8 * dt; for (const i of [0, 1, 2]) s.p[i] += s.v[i] * dt; s.a += s.spin * dt; }
       this.scraps = this.scraps.filter((s) => s.p[1] > -0.2);
     }
+    if (!this.calm && !this.opts.hero) this.love(dt);
+    if (this.hearts.length) { this.dirty = true; for (const h of this.hearts) h.t += dt; this.hearts = this.hearts.filter((h) => h.t < 1.5); }
     let busy = this.queue.length > 0;
     for (const c of this.cats) {
       const o = c.solo; if (!o) continue;
@@ -278,9 +308,12 @@ export class QuiltScene {
       if (k === 1 && c.solo === o) { c.solo = undefined; o.then?.(); }
     }
     if (!busy && !this.calm && !this.opts.hero) { // now and then one of them does some small thing; otherwise the board is still
-      const held = this.held ??= this.cats.map((c) => c.pose), i = this.idle.step(dt, held);
+      const held = this.held ??= this.cats.map((c) => c.pose), i = this.idle.step(dt, held.map((p, k) => (this.shares(k) ? null : p)));
       if (i) { const c = this.cats[i.seat]; c.pose = i.pose; c.stale = this.dirty = true; if (!this.idle.now) c.pose = held[i.seat]; }
-    } else this.held = undefined;
+    } else if (this.held) { // something else began: whoever was busy with a small thing goes back to rest
+      const now = this.idle.now?.seat, c = now === undefined ? undefined : this.cats[now]; if (c && !c.solo && !this.queue.length) this.perform(c, into(c.pose, this.ease(now!)));
+      this.idle.stop(); this.held = undefined;
+    }
     for (const c of this.cats) { const was = c.tail.still; c.tail.step(dt, c.x, c.y, c.z, c.yaw); if (!was || !c.tail.still) c.stale = this.dirty = true; }
   }
 
@@ -288,6 +321,7 @@ export class QuiltScene {
     if (!this.dirty) return; // a still board costs nothing
     this.dirty = false;
     const gl = this.gl, { mesh, vp } = this;
+    for (const v of this.cats) if (v.stale) { const p = this.bare; lay(lay(p, p, -1), v.pose); v.tail.apply(p); bones(p, v.rows); v.eyes = [p.eyes, p.joy]; v.stale = false; }
     gl.viewport(0, 0, this.w, this.h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE);
     gl.clearColor(...(this.bg.map(Math.sqrt) as V3), 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const blobs = new Float32Array(24);
@@ -319,11 +353,18 @@ export class QuiltScene {
     t.set('1i', 'uKind', 3);
     for (const s of this.scraps) { t.set('3f', 'uA', ...linear(['#F2785C', '#3FA796', '#F0B02F', '#9A6CC0', '#FFF6E3'][s.c])); t.set('Matrix4fv', 'uModel', false, model(times(spun([0, 1, 0], s.a), spun([1, 0, 0], s.a * 1.3)), 1, s.p)); draw(mesh.scrap); }
 
+    const turned = this.view.yaw; t.set('3f', 'uA', ...linear('#F2607D'));
+    for (const h of this.hearts) { const k = h.t / 1.5, s = 0.3 * out(Math.min(1, k * 4)) * (1 - ease(Math.max(0, k * 3 - 2))); t.set('Matrix4fv', 'uModel', false, model(times(spun([0, 1, 0], turned), spun([1, 0, 0], -0.6)), s, [h.p[0], h.p[1] + out(k) * 0.5, h.p[2]])); draw(mesh.heart); }
+    t.set('3f', 'uA', ...linear('#F58CA0'));
+    for (const v of this.cats) if (v.tongue > 0.02 ) {
+      const [x, y, z] = carried(v.rows, HEAD, MOUTH), r = v.rows, o = HEAD * 12, turn = spun([0, 1, 0], v.yaw), head = [0, 1, 2].flatMap((i) => [r[o + i * 4] * 0.026, r[o + i * 4 + 1] * 0.012, r[o + i * 4 + 2] * 0.045 * v.tongue]), sn = Math.sin(v.yaw), cs = Math.cos(v.yaw);
+      t.set('Matrix4fv', 'uModel', false, model(times(turn, head), v.size, [v.x + (x * cs + z * sn) * v.size, v.y + y * v.size, v.z + (z * cs - x * sn) * v.size])); draw(mesh.eye);
+    }
+
     const c = this.cat; gl.useProgram(c.p); c.set('Matrix4fv', 'uViewProj', false, vp); 
     this.cats.forEach((v, i) => {
       const k = coats[crew[i].coat]; c.set('3f', 'uFur', ...linear(k.fur)); c.set('3f', 'uDark', ...linear(k.dark)); c.set('3f', 'uMuzzle', ...linear(k.muzzle)); c.set('3f', 'uIris', ...linear(k.eye));
       c.set('1i', 'uCoat', k.pattern === 'tabby' ? 0 : k.pattern === 'tuxedo' ? 1 : 2); 
-      if (v.stale) { const p = this.bare; lay(lay(p, p, -1), v.pose); v.tail.apply(p); bones(p, v.rows); v.eyes = [p.eyes, p.joy]; v.stale = false; }
       c.set('4fv', 'uBones', v.rows); c.set('2f', 'uEyes', ...v.eyes); c.set('Matrix4fv', 'uModel', false, model(spun([0, 1, 0], v.yaw), v.size, [v.x, v.y, v.z])); draw(mesh.kitten);
     });
     gl.bindVertexArray(null); gl.flush(); gl.endFrameEXP?.();

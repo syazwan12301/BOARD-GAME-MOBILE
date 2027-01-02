@@ -1,4 +1,4 @@
-import type { GL } from '../../../three/SceneView';
+import type { GL } from './SceneView';
 
 type Setter = '1f' | '2f' | '3f' | '4f' | '1i' | '3fv' | '4fv' | 'Matrix4fv';
 export type Program = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };

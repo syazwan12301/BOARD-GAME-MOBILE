@@ -80,17 +80,15 @@ jobs:
           ps -p "$PID" > /dev/null || { echo '::error::The app quit after launch'; find ~/Library/Logs/DiagnosticReports -name 'Papan*' -exec head -c 6000 {} \;; exit 1; }
           held() { echo "$1 $(footprint "$PID" 2>/dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B' || ps -o rss= -p "$PID")" | tee -a shots/memory.txt; }
           held home
-          for r in kucing kucing/learn kucing/play tangga tangga/learn tangga/play naga naga/learn naga/play ular ular/learn ular/play; do
+          for r in kucing kucing/learn kucing/play tangga tangga/learn tangga/play ular ular/learn ular/play; do
             xcrun simctl openurl "$ID" "papan:///$r" || true
             sleep 20; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"; held "$r"
           done
-          # The opening plays first and a machine without a GPU needs a while for the hill.
-          sleep 25; xcrun simctl io "$ID" screenshot shots/naga-play-later.png; held naga/play-later
           ps -p "$PID" > /dev/null || { echo '::error::The app quit while changing screens'; exit 1; }
           # Again from a fresh start, the way a person gets there: only Home and the table.
           xcrun simctl terminate "$ID" com.syazwan.papan; PID=$(xcrun simctl launch "$ID" com.syazwan.papan | awk '{print $2}')
-          sleep 20; xcrun simctl openurl "$ID" "papan:///naga/play"; sleep 75
-          xcrun simctl io "$ID" screenshot shots/naga-alone.png; held naga/play-alone
+          sleep 20; xcrun simctl openurl "$ID" "papan:///ular/play"; sleep 30
+          xcrun simctl io "$ID" screenshot shots/ular-alone.png; held ular/play-alone
       - uses: actions/upload-artifact@v4
         if: always() && matrix.name == 'simulator'
         with: { name: simulator-screenshots, path: shots, if-no-files-found: ignore }

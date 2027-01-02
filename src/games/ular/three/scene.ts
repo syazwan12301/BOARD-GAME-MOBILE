@@ -1,9 +1,9 @@
 import { coats } from '../../../components/cat/coats.ts';
 import { bytes } from '../../../three/bytes';
 import { axes, onGround, onScreen, Orbit, reach, viewProjection, type Axes, type V3 } from '../../../three/orbit';
+import { program, type Program } from '../../../three/program';
 import type { GL } from '../../../three/SceneView';
 import cats from '../../kucing/three/meshes.json';
-import { program, type Program } from '../../naga/three/program';
 import { LADDERS, LAST, SNAKES, spot } from '../board';
 import { BLUSH, cloth, crew, THREAD } from '../look';
 import type { Step } from '../types';

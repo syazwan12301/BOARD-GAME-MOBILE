@@ -10,7 +10,7 @@ test('bytes reads base64 of every length', () => {
   }
 });
 test('bytes reads every baked mesh', () => {
-  for (const g of ['kucing', 'tangga', 'naga']) {
+  for (const g of ['kucing', 'tangga']) {
     const raw = JSON.parse(readFileSync(new URL(`../games/${g}/three/meshes.json`, import.meta.url), 'utf8')) as Record<string, { v: string; i: string }>;
     for (const m of Object.values(raw)) for (const s of [m.v, m.i]) assert.ok(Buffer.from(s, 'base64').equals(bytes(s)));
   }

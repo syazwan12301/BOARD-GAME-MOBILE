@@ -214,21 +214,8 @@ export function play(cue: Cue): void {
   }
 }
 
-const watchers = new Set<(on: boolean) => void>();
-
 export function setSoundOn(on: boolean): void {
   soundOn = on;
-  watchers.forEach((tell) => tell(on));
-}
-
-export const isSoundOn = () => soundOn;
-
-/** For sounds a game plays by itself, such as a background loop. Returns the way to stop listening. */
-export function onSoundSwitch(tell: (on: boolean) => void): () => void {
-  watchers.add(tell);
-  return () => {
-    watchers.delete(tell);
-  };
 }
 
 export function setHapticsOn(on: boolean): void {

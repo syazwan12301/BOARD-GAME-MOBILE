@@ -1,12 +1,13 @@
 # Papan
 
-A shelf of board games for iPhone and iPad. Two games so far:
+A shelf of board games for iPhone and iPad. Four games so far:
 
 - **Kucing Jeli**: furry cats with wobbly bodies that push each other around a board.
 - **Tangga Lotong**: 2 to 4 cats stack bricks and arches into a jungle palace that a leaf monkey likes to sit on.
 - **Gua Naga**: 2 to 5 cats dig three caves, fill them with dragons and explore them.
+- **Ular Tangga**: snakes and ladders on a patchwork quilt, for 2 to 4 cats.
 
-Six more games are listed on the home screen as coming soon.
+Five more games are listed on the home screen as coming soon.
 
 ## Run it
 
@@ -37,7 +38,8 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `src/games/kucing/ui/` | Board, trays, animation timing |
 | `src/games/tangga/` | Tangga Lotong, laid out the same way: `engine.ts`, `ai.ts`, `three/`, `ui/` |
 | `src/games/naga/` | Gua Naga: `cards.ts` (the deck), `engine.ts`, `ai.ts`, `three/`, `ui/` |
-| `src/three/SceneView.tsx` | The view that runs either 3D scene |
+| `src/games/ular/` | Ular Tangga: `board.ts` (ladders and snakes), `engine.ts`, `three/` (every shape but the kitten is made in code), `ui/` |
+| `src/three/SceneView.tsx` | The view that runs every 3D scene |
 | `src/home/games.ts` | The coming-soon list |
 | `scripts/turntable.mjs <tmpDir>` | Renders both cats from four sides to check anatomy |
 | `scripts/bake-cats.mjs` | Rebuilds the cat meshes |
@@ -50,3 +52,4 @@ Set your own `ios.bundleIdentifier` in `app.json` before the first build.
 | `scripts/preview-dragons.mjs`, `scripts/preview-vfx.mjs` | Contact sheets of the dragons' acts and of the effects |
 | `docs/naga/` | How Gua Naga should look, move and sound |
 | `scripts/preview-tower.mjs <tmpDir> [turns] [yaw] [--art]` | Renders a palace; `--art` rebuilds its home screen picture |
+| `scripts/render-ular.mjs <tmpDir> digits\|hero\|board\|step` | The numbers on the quilt, the home screen picture, and previews of Ular Tangga |

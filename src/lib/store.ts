@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { GameState, Level } from '../games/kucing/types';
 import type { Hill } from '../games/naga/types';
 import type { Seat, Tower } from '../games/tangga/types';
+import type { Race } from '../games/ular/types';
 import { setHapticsOn, setSoundOn } from './feedback';
 
 export type Mode = 'bot' | 'duo';
@@ -17,6 +18,7 @@ type Data = {
   record: Record<Level, { won: number; played: number }>;
   chairs: Chair[]; guests: boolean; map: number; climbed: boolean; tower: SavedTower | null; // Tangga Lotong
   dens: Chair[]; explored: boolean; hill: SavedHill | null; // Gua Naga
+  mats: Chair[]; sixes: boolean; slid: boolean; race: Race | null; // Ular Tangga
 };
 const KEY = 'papan.v1';
 const blank = () => ({ won: 0, played: 0 });
@@ -25,6 +27,7 @@ let data: Data = {
   record: { easy: blank(), normal: blank(), hard: blank() },
   chairs: ['person', 'bot', 'empty', 'empty'], guests: false, map: 0, climbed: false, tower: null,
   dens: ['person', 'bot', 'empty', 'empty', 'empty'], explored: false, hill: null,
+  mats: ['person', 'bot', 'empty', 'empty'], sixes: false, slid: false, race: null,
 };
 const listeners = new Set<() => void>();
 

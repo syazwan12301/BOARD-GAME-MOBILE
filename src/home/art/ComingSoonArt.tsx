@@ -138,26 +138,6 @@ export function FiveInARowArt(props: ArtProps) {
   );
 }
 
-/** A ladder up, a snake down, over the numbered-board grid. */
-export function SnakesAndLaddersArt(props: ArtProps) {
-  const body = 'M172 92 C140 122 112 104 122 78 C132 54 104 40 88 58 C70 78 44 66 50 46';
-  const head = 'M46 60 C30 46 36 25 52 25 C68 25 72 44 56 58 Z';
-  return (
-    <Plate {...props}>
-      <Path d="M-4 38 H164 M-4 82 H164 M36 -4 V124 M80 -4 V124 M124 -4 V124" strokeWidth={2.5} />
-      <G transform="rotate(32 100 60)">
-        <Path d="M84 -40 V160 M112 -40 V160" strokeWidth={9} />
-        <Path d="M84 -10 H112 M84 10 H112 M84 30 H112 M84 50 H112 M84 70 H112 M84 90 H112 M84 110 H112 M84 130 H112" strokeWidth={6} />
-      </G>
-      <Path d="M52 26 V13 M52 13 L45 6 M52 13 L59 6" />
-      <Path d={body} strokeWidth={21} />
-      <Path d={head} fill={PAPER} />
-      <Path d={body} stroke={PAPER} strokeWidth={14} />
-      <Path d={body} strokeWidth={14} strokeLinecap="butt" strokeDasharray="6 13" strokeDashoffset={7} />
-    </Plate>
-  );
-}
-
 /** The cross-shaped track, cropped hard, with a pawn on its way home. */
 export function LudoArt(props: ArtProps) {
   const c = 17;

@@ -1,6 +1,6 @@
 import type { GL } from '../../../three/SceneView';
 
-type Setter = '1f' | '3f' | '4f' | '1i' | '3fv' | '4fv' | 'Matrix4fv';
+type Setter = '1f' | '2f' | '3f' | '4f' | '1i' | '3fv' | '4fv' | 'Matrix4fv';
 export type Program = { p: WebGLProgram; set: (kind: Setter, name: string, ...v: unknown[]) => void };
 export function program(gl: GL, vert: string, frag: string): Program {
   const p = gl.createProgram()!;

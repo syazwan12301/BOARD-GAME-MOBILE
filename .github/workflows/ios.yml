@@ -80,7 +80,7 @@ jobs:
           ps -p "$PID" > /dev/null || { echo '::error::The app quit after launch'; find ~/Library/Logs/DiagnosticReports -name 'Papan*' -exec head -c 6000 {} \;; exit 1; }
           held() { echo "$1 $(footprint "$PID" 2>/dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B' || ps -o rss= -p "$PID")" | tee -a shots/memory.txt; }
           held home
-          for r in kucing kucing/learn kucing/play tangga tangga/learn tangga/play naga naga/learn naga/play; do
+          for r in kucing kucing/learn kucing/play tangga tangga/learn tangga/play naga naga/learn naga/play ular ular/learn ular/play; do
             xcrun simctl openurl "$ID" "papan:///$r" || true
             sleep 20; xcrun simctl io "$ID" screenshot "shots/$(echo $r | tr / -).png"; held "$r"
           done

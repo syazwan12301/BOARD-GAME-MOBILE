@@ -13,6 +13,7 @@ import { GAME_NAME } from '../games/kucing/name';
 import { PEACH } from '../games/tangga/look';
 import { NAGA_NAME, PARCH } from '../games/naga/look';
 import { TANGGA_NAME } from '../games/tangga/name';
+import { BLUSH, ULAR_NAME } from '../games/ular/look';
 import { comingSoon } from '../home/games';
 import { MysteryBox } from '../home/MysteryBox';
 import { play } from '../lib/feedback';
@@ -24,7 +25,7 @@ const GAP = 10;
 export default function Home() {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { saved, tower, hill } = useStore();
+  const { saved, tower, hill, race } = useStore();
   const focused = useIsFocused();
   const page = Math.min(width, 860) - 28;
   const cols = page > 560 ? 3 : 2;
@@ -74,6 +75,18 @@ export default function Home() {
         <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
           <CatButton big still coat="belang" title={hill ? 'Explore on' : 'Play'} onPress={() => router.push(hill ? '/naga/play' : '/naga')} />
           {hill && <FishButton title="New hill" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/naga')} />}
+        </View>
+      </View>
+
+      <View style={{ width: page, marginTop: 30 }}>
+        <View style={[styles.tower, { backgroundColor: BLUSH }]}>
+          <Wobble text={ULAR_NAME} size={Math.min(60, page * 0.135)} c={color.paper} shade="#A8433F" style={{ justifyContent: 'center' }} />
+          <Txt style={{ textAlign: 'center', marginTop: 6 }}>Up the ladders. Mind the sleeping snakes.</Txt>
+          <Image source={require('../../assets/ular/hero.jpg')} accessible accessibilityLabel="A patchwork quilt of 100 numbered squares, with stuffed snakes and little ladders lying on it and four kittens walking across" style={{ width: art, height: art / 1.12, alignSelf: 'center' }} />
+        </View>
+        <View style={{ width: Math.min(page, 440), alignSelf: 'center', marginTop: -64, gap: 8 }}>
+          <CatButton big still coat="putih" title={race ? 'Race on' : 'Play'} onPress={() => router.push(race ? '/ular/play' : '/ular')} />
+          {race && <FishButton title="New race" style={{ width: 210, alignSelf: 'center' }} onPress={() => router.push('/ular')} />}
         </View>
       </View>
 

@@ -62,3 +62,20 @@ Any 2 resources make 1 of another kind at any time. After a turn keep at most 9 
 **The end.** Guild, dragons, end of game abilities, 1 for each egg, cached resource, tucked card and coin, goals, and 1 for every 4 other resources and cards. Ties go to whoever has more dragons.
 
 **Choices this app makes.** The rulebook shows only some of the cards, so the card values are ours. With fewer than 4 players each guild row has one square fewer; the rulebook does not print that side. An empty deck is reshuffled from the discards. Gains without a choice are taken by themselves. When a cost needs 2 for 1 trades, the biggest pile pays unless you trade first. There is no solo mode. While you play, points leave out coins and leftovers, which only count at the end.
+
+# Ular Tangga
+
+2 to 4 players. Follows the published instructions of Chutes and Ladders (Milton Bradley 1997, Hasbro 2021), with a die for the spinner and snakes for the chutes.
+
+**Start.** Everyone waits beside square 1. Everyone rolls once and the highest goes first. Tied players roll again between themselves; the sheet does not say how to break a tie.
+
+**A turn.** Roll and move square by square: 1 to 10 run right, 11 to 20 left, and so on up. Pawns may share a square.
+- Stop at the foot of a ladder: climb to its top. Stop on a snake's head: slide to its tail. The other ends, and squares they only pass over, do nothing.
+- Then the next player rolls.
+
+**Win.** First on 100, by exact count or by the ladder on 80. A roll that goes past 100 does not move you.
+
+**Ladders.** 1-38, 4-14, 9-31, 21-42, 28-84, 36-44, 51-67, 71-91, 80-100.
+**Snakes.** 16-6, 48-26, 49-11, 56-53, 62-19, 64-60, 87-24, 93-73, 95-75, 98-78. The instructions only print 9-31, 49-11 and 80-100; the rest come from published lists of the board. Some of those lists start the 48 snake on 47.
+
+**House rule, off by default.** A six rolls again. The published instructions have no such rule.
